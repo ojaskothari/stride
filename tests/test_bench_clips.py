@@ -12,9 +12,12 @@ import pytest
 from stride.audio.levels import measure
 from stride.bench.clips import (
     ClipError,
+    LabelFix,
+    apply_fixes,
     audit,
     import_clips,
     load_clip,
+    load_fixes,
     read_manifest,
     read_wav,
     write_manifest,
@@ -234,9 +237,59 @@ def test_cli_import_and_audit(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     _clip(rec, "S07_calm_z99")
     out = tmp_path / "m" / "clips.jsonl"
     args = ["--recordings", str(rec), "--phrases", str(PHRASES), "--out", str(out)]
+    args += ["--fixes", str(tmp_path / "none.toml")]
     assert main(["bench", "import", *args]) == 0
     assert main(["bench", "import", *args, "--strict"]) == 1
     assert len(read_manifest(out)) == 1
     assert "rejected: S07_calm_z99" in capsys.readouterr().err
     assert main(["bench", "audit", "--manifest", str(out)]) == 0
     assert "1 clips, 1 speakers" in capsys.readouterr().out
+
+
+# --- label fixes ------------------------------------------------------------------------------
+
+
+def test_repo_label_fixes_file_is_valid() -> None:
+    fixes = load_fixes(PHRASES.parent / "label_fixes.toml")
+    assert all(f.reason for f in fixes)
+
+
+def test_apply_fixes(tmp_path: Path) -> None:
+    _clip(tmp_path, f"S07_calm_{CORE.id}")
+    _clip(tmp_path, f"S09_calm_{CORE.id}")
+    _clip(tmp_path, f"S09_calm_{OWN.id}", typed_text="im with the workout")
+    records, _ = import_clips(tmp_path, ALL, VERSION)
+    fixes = [
+        LabelFix(f"S07_calm_{CORE.id}", "drop", "mic check"),
+        LabelFix(f"S09_calm_{OWN.id}", "fix", "typo", reference="I'm done with the workout"),
+        LabelFix(f"S09_calm_{CORE.id}", "fix", "unclear", flag="ambiguous"),
+    ]
+    out, notes = apply_fixes(records, fixes)
+    by = {r.id: r for r in out}
+    assert f"S07_calm_{CORE.id}" not in by
+    own = by[f"S09_calm_{OWN.id}"]
+    assert own.reference == "I'm done with the workout"
+    assert "label_fixed" in own.flags
+    core = by[f"S09_calm_{CORE.id}"]
+    assert core.flags == ["ambiguous"]  # tagged only: label unchanged, so not "label_fixed"
+    assert core.reference == CORE.text
+    assert len(notes) == 3
+    with pytest.raises(ClipError, match="don't exist"):
+        apply_fixes(records, [LabelFix("S99_calm_r01", "drop", "gone")])
+
+
+@pytest.mark.parametrize(
+    ("text", "match"),
+    [
+        ('[[fix]]\nid="a"\naction="nuke"\nreason="x"\n', "action"),
+        ('[[fix]]\nid="a"\naction="drop"\nreason=" "\n', "reason"),
+        ('[[fix]]\nid="a"\naction="fix"\nreason="x"\n', "change something"),
+        ('[[fix]]\nid="a"\naction="drop"\nreason="x"\nwho="y"\n', "fix #1"),
+        ('[[fix]]\nid="a"\naction="drop"\nreason="x"\n' * 2, "twice"),
+    ],
+)
+def test_bad_fixes_file(tmp_path: Path, text: str, match: str) -> None:
+    p = tmp_path / "f.toml"
+    p.write_text(text)
+    with pytest.raises(ClipError, match=match):
+        load_fixes(p)

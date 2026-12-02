@@ -17,7 +17,7 @@ import re
 import wave
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -189,6 +189,79 @@ def import_clips(
             continue
         records[rec.id] = rec
     return [records[k] for k in sorted(records)], errors
+
+
+# --- label fixes ----------------------------------------------------------------------------
+# A clip's label comes from the prompt it answered. Sometimes the audio doesn't match: a mic check
+# instead of the command, or a typo in typed own-words text. bench/label_fixes.toml lists each
+# correction with a reason, so every change to the data is visible and reviewable. Decided by
+# listening, never by looking at model results.
+
+FIX_ACTIONS = ("drop", "fix")
+
+
+@dataclass(frozen=True)
+class LabelFix:
+    id: str
+    action: str  # "drop": not a usable clip | "fix": keep with the changes below
+    reason: str
+    reference: str | None = None
+    intent: dict[str, Any] | None = None
+    flag: str | None = None  # e.g. "ambiguous": kept, but can be reported with and without
+
+
+def load_fixes(path: Path) -> list[LabelFix]:
+    import tomllib
+
+    with path.open("rb") as f:
+        d = tomllib.load(f)
+    out = []
+    for i, e in enumerate(d.get("fix", [])):
+        try:
+            fx = LabelFix(**e)
+        except TypeError as err:
+            raise ClipError(f"{path}: fix #{i + 1}: {err}") from err
+        if fx.action not in FIX_ACTIONS:
+            raise ClipError(f"{path}: {fx.id}: action must be one of {FIX_ACTIONS}")
+        if not fx.reason.strip():
+            raise ClipError(f"{path}: {fx.id}: every fix needs a reason")
+        if fx.action == "fix" and fx.reference is None and fx.intent is None and fx.flag is None:
+            raise ClipError(f"{path}: {fx.id}: a fix must change something")
+        out.append(fx)
+    if len({f.id for f in out}) != len(out):
+        raise ClipError(f"{path}: a clip is listed twice")
+    return out
+
+
+def apply_fixes(
+    records: Sequence[ClipRecord], fixes: Sequence[LabelFix]
+) -> tuple[list[ClipRecord], list[str]]:
+    """Records with the fixes applied, plus one line per fix. A fix for a clip that isn't there
+    is an error, so the list can't quietly go stale."""
+    by_id = {f.id: f for f in fixes}
+    missing = sorted(set(by_id) - {r.id for r in records})
+    if missing:
+        raise ClipError(f"label fixes for clips that don't exist: {', '.join(missing)}")
+    out, notes = [], []
+    for r in records:
+        fx = by_id.get(r.id)
+        if fx is None:
+            out.append(r)
+            continue
+        notes.append(f"{fx.action:4} {r.id}: {fx.reason}")
+        if fx.action == "drop":
+            continue
+        changed = fx.reference is not None or fx.intent is not None
+        flags = [*r.flags, *(["label_fixed"] if changed else []), *([fx.flag] if fx.flag else [])]
+        out.append(
+            replace(
+                r,
+                reference=fx.reference if fx.reference is not None else r.reference,
+                intent=fx.intent if fx.intent is not None else r.intent,
+                flags=flags,
+            )
+        )
+    return out, notes
 
 
 # --- manifest ---------------------------------------------------------------------------------

@@ -195,6 +195,8 @@ def test_cli_grid_and_listen(tmp_path: Path, capsys: pytest.CaptureFixture[str])
                 str(phrases),
                 "--out",
                 str(m / "clips.jsonl"),
+                "--fixes",
+                str(tmp_path / "none.toml"),
             ]
         )
         == 0

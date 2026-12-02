@@ -14,6 +14,7 @@ from stride.config import ConfigError, load_config
 
 DEFAULT_CONFIG = Path("config.toml")
 PHRASES = Path("bench/phrases.toml")
+LABEL_FIXES = Path("bench/label_fixes.toml")
 RECORDINGS = Path("bench/data/recordings")
 CLIP_MANIFEST = Path("bench/data/manifests/clips.jsonl")
 SPLITS = Path("bench/splits.toml")
@@ -50,7 +51,14 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
 
 def _cmd_bench_import(args: argparse.Namespace) -> int:
-    from stride.bench.clips import audit, import_clips, write_manifest
+    from stride.bench.clips import (
+        ClipError,
+        apply_fixes,
+        audit,
+        import_clips,
+        load_fixes,
+        write_manifest,
+    )
     from stride.bench.phrases import load_phrases
 
     root = Path(args.recordings)
@@ -61,6 +69,17 @@ def _cmd_bench_import(args: argparse.Namespace) -> int:
     records, errors = import_clips(root, phrases, version)
     for e in errors:
         print(f"rejected: {e}", file=sys.stderr)
+    fixes_path = Path(args.fixes)
+    if fixes_path.exists():
+        try:
+            records, notes = apply_fixes(records, load_fixes(fixes_path))
+        except ClipError as e:
+            print(f"stride: {e}", file=sys.stderr)
+            return 2
+        print(f"label fixes ({fixes_path}):")
+        for n in notes:
+            print(f"  {n}")
+        print()
     write_manifest(records, Path(args.out))
     print(audit(records))
     print(f"\nwrote {len(records)} clips to {args.out}; rejected {len(errors)}")
@@ -166,6 +185,7 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_imp.add_argument("--recordings", default=str(RECORDINGS), help=f"default: {RECORDINGS}")
     p_imp.add_argument("--phrases", default=str(PHRASES), help=f"default: {PHRASES}")
     p_imp.add_argument("--out", default=str(CLIP_MANIFEST), help=f"default: {CLIP_MANIFEST}")
+    p_imp.add_argument("--fixes", default=str(LABEL_FIXES), help=f"default: {LABEL_FIXES}")
     p_imp.add_argument("--strict", action="store_true", help="exit 1 if any file was rejected")
     p_imp.set_defaults(func=_cmd_bench_import)
     p_aud = bsub.add_parser("audit", help="per-speaker levels and flagged clips")

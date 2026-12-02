@@ -1,0 +1,47 @@
+# Corrections to clip labels, applied by `stride bench import`. Each needs a reason.
+# Decided by listening to the clip (and a Whisper small.en transcript as a check), never by looking
+# at benchmark results. action = "drop" removes a clip that isn't a usable command; "fix" keeps it
+# with a corrected reference / intent, or only tags it.
+# "ambiguous": a real way someone answered the prompt, but a person could reasonably read the
+# intent differently. Kept, so results can be reported with and without them.
+
+[[fix]]
+id = "S18_calm_o01"
+action = "drop"
+reason = "mic check ('hello hello hello'), not an answer to the prompt"
+
+[[fix]]
+id = "S06_calm_o05"
+action = "fix"
+reference = "Hey Stride, I'm done with the workout."
+reason = "typo in the typed text; the audio says 'done with the workout'"
+
+[[fix]]
+id = "S07_calm_o01"
+action = "fix"
+flag = "ambiguous"
+reason = "'time' for done: plausible track talk, but a single word with no command in it"
+
+[[fix]]
+id = "S09_calm_o02"
+action = "fix"
+flag = "ambiguous"
+reason = "'take a 2 minute break' reads as start a 2:00 rest as much as add 2 minutes"
+
+[[fix]]
+id = "S16_calm_o01"
+action = "fix"
+flag = "ambiguous"
+reason = "a comment about the rep ('that rep was good...') rather than a request"
+
+[[fix]]
+id = "S19_calm_o07"
+action = "fix"
+flag = "ambiguous"
+reason = "'reps' alone for summary"
+
+[[fix]]
+id = "S20_calm_o01"
+action = "fix"
+flag = "ambiguous"
+reason = "'feeling good after a rep' is a comment rather than a request"
