@@ -20,6 +20,7 @@ SPLITS = Path("bench/splits.toml")
 NOISE_SOURCES = Path("bench/noise_sources.toml")
 NOISE_ROOT = Path("bench/data/noise")
 NOISE_MANIFEST = Path("bench/data/manifests/noise.jsonl")
+GRID = Path("bench/data/manifests/mixes.jsonl")
 
 
 def _resolve_config_path(arg: str | None) -> Path | None:
@@ -115,6 +116,47 @@ def _cmd_noise_build(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_bench_grid(args: argparse.Namespace) -> int:
+    from stride.bench.clips import read_manifest
+    from stride.bench.noise import read_manifest as read_noise
+    from stride.bench.specs import grid_summary, make_grid, write_grid
+    from stride.bench.splits import load_rules
+
+    rows = make_grid(
+        read_manifest(Path(args.manifest)),
+        read_noise(Path(args.noise)),
+        load_rules(Path(args.splits)),
+    )
+    write_grid(rows, Path(args.out))
+    print(grid_summary(rows))
+    print(f"wrote {args.out}")
+    return 0
+
+
+def _cmd_bench_listen(args: argparse.Namespace) -> int:
+    import random
+
+    from stride.bench.clips import read_manifest
+    from stride.bench.noise import read_manifest as read_noise
+    from stride.bench.noise import write_wav16
+    from stride.bench.specs import read_grid, render_row
+
+    rows = [r for r in read_grid(Path(args.grid)) if not args.task or r.task == args.task]
+    clips = {c.id: c for c in read_manifest(Path(args.manifest))}
+    noises = {n.id: n for n in read_noise(Path(args.noise))}
+    out = Path(args.out)
+    for row in random.Random(args.seed).sample(rows, min(args.n, len(rows))):
+        mix = render_row(row, clips, noises, Path(args.recordings), Path(args.noise_root))
+        name = row.spec.id.replace("@", "_") + f"__{row.task}.wav"
+        write_wav16(out / name, mix.audio)
+        note = f"speech {mix.speech_start:.2f}-{mix.speech_end:.2f} s"
+        if mix.guard_gain < 1:
+            note += f", guard {mix.guard_db:.1f} dB"
+        print(f"{name}  ({note})")
+    print(f"wrote {min(args.n, len(rows))} mixes to {out}")
+    return 0
+
+
 def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     bench = sub.add_parser("bench", help="noise-study data and benchmark tools")
     bsub = bench.add_subparsers(dest="bench_command", required=True)
@@ -131,6 +173,23 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_spl.add_argument("--manifest", default=str(CLIP_MANIFEST), help=f"default: {CLIP_MANIFEST}")
     p_spl.add_argument("--splits", default=str(SPLITS), help=f"default: {SPLITS}")
     p_spl.set_defaults(func=_cmd_bench_splits)
+    p_grid = bsub.add_parser("grid", help="build the mix grid (which noise / SNR per clip)")
+    p_grid.add_argument("--manifest", default=str(CLIP_MANIFEST), help=f"default: {CLIP_MANIFEST}")
+    p_grid.add_argument("--noise", default=str(NOISE_MANIFEST), help=f"default: {NOISE_MANIFEST}")
+    p_grid.add_argument("--splits", default=str(SPLITS), help=f"default: {SPLITS}")
+    p_grid.add_argument("--out", default=str(GRID), help=f"default: {GRID}")
+    p_grid.set_defaults(func=_cmd_bench_grid)
+    p_lis = bsub.add_parser("listen", help="write a random sample of mixes as WAVs to listen to")
+    p_lis.add_argument("-n", type=int, default=12, help="how many (default 12)")
+    p_lis.add_argument("--task", choices=["asr", "endpoint"], help="only this kind of mix")
+    p_lis.add_argument("--seed", type=int, default=0)
+    p_lis.add_argument("--out", default="bench/data/listen", help="default: bench/data/listen")
+    p_lis.add_argument("--grid", default=str(GRID), help=f"default: {GRID}")
+    p_lis.add_argument("--manifest", default=str(CLIP_MANIFEST), help=f"default: {CLIP_MANIFEST}")
+    p_lis.add_argument("--noise", default=str(NOISE_MANIFEST), help=f"default: {NOISE_MANIFEST}")
+    p_lis.add_argument("--recordings", default=str(RECORDINGS), help=f"default: {RECORDINGS}")
+    p_lis.add_argument("--noise-root", default=str(NOISE_ROOT), help=f"default: {NOISE_ROOT}")
+    p_lis.set_defaults(func=_cmd_bench_listen)
     noise = bsub.add_parser("noise", help="public noise set: fetch and build")
     nsub = noise.add_subparsers(dest="noise_command", required=True)
     for name, func, text in (
