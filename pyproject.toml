@@ -13,12 +13,13 @@ authors = [{ name = "Ojas Kothari" }]
 dependencies = []
 
 [project.optional-dependencies]
-# numpy is in dev so CI type-checks and tests the array code (VAD, buffers) without audio hardware.
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "numpy>=1.26"]
+# numpy and soxr are in dev so CI type-checks and tests the array code (VAD, mixing) without
+# audio hardware.
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "numpy>=1.26", "soxr>=0.3"]
 # Live audio + on-device STT. Kept optional so core logic and CI stay lightweight.
 audio = ["faster-whisper>=1.0", "sounddevice>=0.4.7", "numpy>=1.26"]
 # Noise-study data tools (stride bench ...).
-bench = ["numpy>=1.26"]
+bench = ["numpy>=1.26", "soxr>=0.3"]
 
 [project.scripts]
 stride = "stride.cli:main"
@@ -44,6 +45,6 @@ strict = true
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-# No type stubs; also not installed in CI (the [audio] extra is local-only).
-module = ["sounddevice", "faster_whisper", "faster_whisper.*"]
+# No type stubs. (sounddevice and faster_whisper are also not installed in CI.)
+module = ["sounddevice", "faster_whisper", "faster_whisper.*", "soxr"]
 ignore_missing_imports = true
