@@ -1,0 +1,154 @@
+# Where the public noise comes from, and which files are used under which category.
+# `stride bench noise fetch` downloads; `stride bench noise build` converts and writes the manifest.
+# Licenses are per source unless a pick overrides them. Audio is never committed or redistributed.
+# Full attribution and license notes: bench/data/NOISE_SOURCES.md.
+#
+# A checksum that isn't pinned yet is printed on first fetch and then pinned here, so later fetches
+# fail loudly if the file changed.
+
+# --- DEMAND (Thiemann et al., 2013): 5-minute, 16-channel recordings of real places ----------
+# One recording per environment; only channel 1 is used (the 16 channels hear the same scene, so
+# they aren't independent noise).
+
+[[source]]
+name = "demand-SPSQUARE"
+url = "https://zenodo.org/api/records/1227121/files/SPSQUARE_16k.zip/content"
+kind = "zip"
+checksum = "md5:205d0e7b8fe74504a2f8d252fc414b9e"
+license = "CC BY 4.0"
+attribution = "J. Thiemann, N. Ito, E. Vincent. DEMAND. Zenodo, doi:10.5281/zenodo.1227121"
+include = ["SPSQUARE/ch01.wav"]
+
+[[source]]
+name = "demand-PSTATION"
+url = "https://zenodo.org/api/records/1227121/files/PSTATION_16k.zip/content"
+kind = "zip"
+checksum = "md5:d7448009f6c2aeb6ba570375df1750a3"
+license = "CC BY 4.0"
+attribution = "J. Thiemann, N. Ito, E. Vincent. DEMAND. Zenodo, doi:10.5281/zenodo.1227121"
+include = ["PSTATION/ch01.wav"]
+
+[[source]]
+name = "demand-PCAFETER"
+url = "https://zenodo.org/api/records/1227121/files/PCAFETER_16k.zip/content"
+kind = "zip"
+checksum = "md5:99927d148128254141a9417d051510bb"
+license = "CC BY 4.0"
+attribution = "J. Thiemann, N. Ito, E. Vincent. DEMAND. Zenodo, doi:10.5281/zenodo.1227121"
+include = ["PCAFETER/ch01.wav"]
+
+[[source]]
+name = "demand-NFIELD"
+url = "https://zenodo.org/api/records/1227121/files/NFIELD_16k.zip/content"
+kind = "zip"
+checksum = "md5:a740046c6f4e174e16f5d568aaec5024"
+license = "CC BY 4.0"
+attribution = "J. Thiemann, N. Ito, E. Vincent. DEMAND. Zenodo, doi:10.5281/zenodo.1227121"
+include = ["NFIELD/ch01.wav"]
+
+[[source]]
+name = "demand-NPARK"
+url = "https://zenodo.org/api/records/1227121/files/NPARK_16k.zip/content"
+kind = "zip"
+checksum = "md5:80f1385a34d7f1705758926b57f138ce"
+license = "CC BY 4.0"
+attribution = "J. Thiemann, N. Ito, E. Vincent. DEMAND. Zenodo, doi:10.5281/zenodo.1227121"
+include = ["NPARK/ch01.wav"]
+
+[[source]]
+name = "demand-STRAFFIC"
+url = "https://zenodo.org/api/records/1227121/files/STRAFFIC_16k.zip/content"
+kind = "zip"
+checksum = "md5:2efa87262f272bbf9ba578088e81939c"
+license = "CC BY 4.0"
+attribution = "J. Thiemann, N. Ito, E. Vincent. DEMAND. Zenodo, doi:10.5281/zenodo.1227121"
+include = ["STRAFFIC/ch01.wav"]
+
+# --- ESC-50 (Piczak, 2015): 5-second clips cut from Freesound recordings -----------------------
+# Pinned to a commit. Clips sharing a source recording are one group for splitting.
+# File names end in the class number: 16 wind, 23 breathing, 25 footsteps.
+
+[[source]]
+name = "esc50"
+url = "https://github.com/karolpiczak/ESC-50/archive/33c8ce9eb2cf0b1c2f8bcf322eb349b6be34dbb6.zip"
+kind = "zip"
+checksum = "sha256:661183a6f53ef04f12c9bd618fed0ddc1713280d6c94a5a5431e844ba6f6a21f"
+license = "CC BY-NC 3.0"
+attribution = "K. J. Piczak. ESC: Dataset for Environmental Sound Classification. ACM MM 2015"
+include = [
+  "*/LICENSE",
+  "*/meta/esc50.csv",
+  "*/audio/*-16.wav",
+  "*/audio/*-23.wav",
+  "*/audio/*-25.wav",
+]
+
+# --- MUSAN (Snyder, Chen, Povey, 2015): noise part only, streamed from the 11 GB archive -------
+# Per-file licenses are listed in musan/noise/*/LICENSE.
+
+[[source]]
+name = "musan"
+url = "https://www.openslr.org/resources/17/musan.tar.gz"
+kind = "tar.gz"
+license = "CC BY 4.0 (collection); per-file licenses in musan/noise/*/LICENSE"
+attribution = "D. Snyder, G. Chen, D. Povey. MUSAN: A Music, Speech, and Noise Corpus. arXiv:1510.08484"
+include = ["musan/README", "musan/noise/*"]
+
+# --- the author's own recordings (track, gym, meets): always test noise ------------------------
+# Put 16-bit WAVs under bench/data/noise/src/own/<category>/.
+
+[[source]]
+name = "own"
+kind = "local"
+license = "own recording (not distributed)"
+attribution = "recorded by the author"
+
+# --- picks: which files, which category, how they group ---------------------------------------
+
+[[pick]]
+source = "demand-SPSQUARE"
+glob = "SPSQUARE/ch01.wav"
+category = "crowd"
+group = "dir"
+
+[[pick]]
+source = "demand-PSTATION"
+glob = "PSTATION/ch01.wav"
+category = "crowd"
+group = "dir"
+
+[[pick]]
+source = "demand-PCAFETER"
+glob = "PCAFETER/ch01.wav"
+category = "crowd"
+group = "dir"
+
+[[pick]]
+source = "demand-NFIELD"
+glob = "NFIELD/ch01.wav"
+category = "outdoor"
+group = "dir"
+
+[[pick]]
+source = "demand-NPARK"
+glob = "NPARK/ch01.wav"
+category = "outdoor"
+group = "dir"
+
+[[pick]]
+source = "esc50"
+glob = "*/audio/*-16.wav"
+category = "wind"
+group = "esc50"
+
+[[pick]]
+source = "esc50"
+glob = "*/audio/*-23.wav"
+category = "breathing"
+group = "esc50"
+
+[[pick]]
+source = "esc50"
+glob = "*/audio/*-25.wav"
+category = "footsteps"
+group = "esc50"

@@ -59,6 +59,8 @@ class NoiseInfo(Protocol):
     def category(self) -> str: ...
     @property
     def source(self) -> str: ...
+    @property
+    def group(self) -> str: ...
 
 
 def load_rules(path: Path) -> SplitRules:
@@ -122,28 +124,35 @@ def assign_clip(rules: SplitRules, clip: ClipRecord) -> Assignment:
 
 
 def assign_noise(rules: SplitRules, noises: Iterable[NoiseInfo]) -> dict[str, Split]:
-    """Per category, rank files by hash: first ceil(n*test) test, next ceil(n*dev) dev."""
+    """Split noise by recording (``group``), never by file: clips cut from one recording stay
+    together. Per category, groups are ranked by hash; the first ceil(n*test) are test, the next
+    ceil(n*dev) dev. Own recordings are always test."""
+    files = list(noises)
     out: dict[str, Split] = {}
-    by_cat: dict[str, list[NoiseInfo]] = defaultdict(list)
-    seen: set[str] = set()
-    for n in noises:
-        if n.id in seen:
-            raise SplitError(f"duplicate noise id {n.id!r}")
-        seen.add(n.id)
-        if n.source in rules.always_test_sources:
-            out[n.id] = Split.TEST
-        else:
-            by_cat[n.category].append(n)
-    for cat, files in by_cat.items():
-        ranked = sorted(files, key=lambda n: (_u(rules, "noise", n.id), n.id))
+    if len({n.id for n in files}) != len(files):
+        raise SplitError("duplicate noise ids")
+    cat_of: dict[str, str] = {}
+    groups: dict[str, set[str]] = defaultdict(set)
+    for n in files:
+        if cat_of.setdefault(n.group, n.category) != n.category:
+            raise SplitError(f"noise group {n.group!r} spans categories")
+        if n.source not in rules.always_test_sources:
+            groups[n.category].add(n.group)
+    split_of: dict[str, Split] = {}
+    for cat, gs in groups.items():
+        ranked = sorted(gs, key=lambda g: (_u(rules, "noise", g), g))
         n_test = math.ceil(len(ranked) * rules.noise_test)
         n_dev = math.ceil(len(ranked) * rules.noise_dev)
         if len(ranked) - n_test - n_dev < 1:
-            raise SplitError(f"noise category {cat!r}: {len(ranked)} files is too few to split")
-        for i, n in enumerate(ranked):
-            out[n.id] = (
+            raise SplitError(
+                f"noise category {cat!r}: {len(ranked)} recordings is too few to split"
+            )
+        for i, g in enumerate(ranked):
+            split_of[g] = (
                 Split.TEST if i < n_test else Split.DEV if i < n_test + n_dev else Split.TRAIN
             )
+    for n in files:
+        out[n.id] = Split.TEST if n.source in rules.always_test_sources else split_of[n.group]
     return out
 
 

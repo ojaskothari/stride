@@ -55,6 +55,11 @@ class _Noise:
     id: str
     category: str
     source: str = "demand"
+    group: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.group:
+            object.__setattr__(self, "group", self.id)
 
 
 # --- the frozen assignment ------------------------------------------------------------------
@@ -151,6 +156,16 @@ def test_noise_needs_enough_files_and_unique_ids() -> None:
         assign_noise(RULES, [_Noise("w1", "wind"), _Noise("w2", "wind")])
     with pytest.raises(SplitError, match="duplicate"):
         assign_noise(RULES, [_Noise("w1", "wind"), _Noise("w1", "crowd")])
+    with pytest.raises(SplitError, match="spans"):
+        assign_noise(RULES, [_Noise("a", "wind", group="g"), _Noise("b", "crowd", group="g")])
+
+
+def test_clips_of_one_recording_stay_together() -> None:
+    files = [_Noise(f"w{g}-{k}", "wind", group=f"rec{g}") for g in range(10) for k in range(4)]
+    out = assign_noise(RULES, files)
+    for g in range(10):
+        assert len({out[f"w{g}-{k}"] for k in range(4)}) == 1
+    assert [out[f"w{g}-0"] for g in range(10)].count(Split.TEST) == 3
 
 
 def test_mix_rules() -> None:
