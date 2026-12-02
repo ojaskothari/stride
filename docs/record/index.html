@@ -284,8 +284,8 @@ const FIXED_CODE = (params.get("code") || "").trim().toUpperCase();
 // Quality gates (on the raw recording, before any processing)
 const MIN_SECONDS = 0.4, MAX_SECONDS = 15, CLIP_PEAK = 0.99, QUIET_DBFS = -45;
 
-// Post-rep recording is built but switched off for now (quiet-room recordings first).
-const POST_REP_ENABLED = false;
+// Post-rep recording: only with ?mode=post_rep (the author's link for recording at the track).
+const POST_REP_ENABLED = true;
 const MODE = POST_REP_ENABLED && params.get("mode") === "post_rep" ? "post_rep" : "calm";
 const $ = (id) => document.getElementById(id);
 
