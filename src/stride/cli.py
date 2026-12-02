@@ -16,6 +16,7 @@ DEFAULT_CONFIG = Path("config.toml")
 PHRASES = Path("bench/phrases.toml")
 RECORDINGS = Path("bench/data/recordings")
 CLIP_MANIFEST = Path("bench/data/manifests/clips.jsonl")
+SPLITS = Path("bench/splits.toml")
 
 
 def _resolve_config_path(arg: str | None) -> Path | None:
@@ -67,6 +68,14 @@ def _cmd_bench_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_bench_splits(args: argparse.Namespace) -> int:
+    from stride.bench.clips import read_manifest
+    from stride.bench.splits import load_rules, summary
+
+    print(summary(load_rules(Path(args.splits)), read_manifest(Path(args.manifest))))
+    return 0
+
+
 def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     bench = sub.add_parser("bench", help="noise-study data and benchmark tools")
     bsub = bench.add_subparsers(dest="bench_command", required=True)
@@ -79,6 +88,10 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_aud = bsub.add_parser("audit", help="per-speaker levels and flagged clips")
     p_aud.add_argument("--manifest", default=str(CLIP_MANIFEST), help=f"default: {CLIP_MANIFEST}")
     p_aud.set_defaults(func=_cmd_bench_audit)
+    p_spl = bsub.add_parser("splits", help="show the frozen train / dev / test assignment")
+    p_spl.add_argument("--manifest", default=str(CLIP_MANIFEST), help=f"default: {CLIP_MANIFEST}")
+    p_spl.add_argument("--splits", default=str(SPLITS), help=f"default: {SPLITS}")
+    p_spl.set_defaults(func=_cmd_bench_splits)
 
 
 def build_parser() -> argparse.ArgumentParser:
