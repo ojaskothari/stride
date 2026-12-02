@@ -13,6 +13,9 @@ from stride import __version__
 from stride.config import ConfigError, load_config
 
 DEFAULT_CONFIG = Path("config.toml")
+PHRASES = Path("bench/phrases.toml")
+RECORDINGS = Path("bench/data/recordings")
+CLIP_MANIFEST = Path("bench/data/manifests/clips.jsonl")
 
 
 def _resolve_config_path(arg: str | None) -> Path | None:
@@ -39,6 +42,45 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return run(cfg, args.env)
 
 
+def _cmd_bench_import(args: argparse.Namespace) -> int:
+    from stride.bench.clips import audit, import_clips, write_manifest
+    from stride.bench.phrases import load_phrases
+
+    root = Path(args.recordings)
+    if not root.is_dir():
+        print(f"stride: no recordings folder at {root}", file=sys.stderr)
+        return 2
+    version, phrases = load_phrases(Path(args.phrases))
+    records, errors = import_clips(root, phrases, version)
+    for e in errors:
+        print(f"rejected: {e}", file=sys.stderr)
+    write_manifest(records, Path(args.out))
+    print(audit(records))
+    print(f"\nwrote {len(records)} clips to {args.out}; rejected {len(errors)}")
+    return 1 if errors and args.strict else 0
+
+
+def _cmd_bench_audit(args: argparse.Namespace) -> int:
+    from stride.bench.clips import audit, read_manifest
+
+    print(audit(read_manifest(Path(args.manifest))))
+    return 0
+
+
+def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    bench = sub.add_parser("bench", help="noise-study data and benchmark tools")
+    bsub = bench.add_subparsers(dest="bench_command", required=True)
+    p_imp = bsub.add_parser("import", help="validate recorded clips and write the clip manifest")
+    p_imp.add_argument("--recordings", default=str(RECORDINGS), help=f"default: {RECORDINGS}")
+    p_imp.add_argument("--phrases", default=str(PHRASES), help=f"default: {PHRASES}")
+    p_imp.add_argument("--out", default=str(CLIP_MANIFEST), help=f"default: {CLIP_MANIFEST}")
+    p_imp.add_argument("--strict", action="store_true", help="exit 1 if any file was rejected")
+    p_imp.set_defaults(func=_cmd_bench_import)
+    p_aud = bsub.add_parser("audit", help="per-speaker levels and flagged clips")
+    p_aud.add_argument("--manifest", default=str(CLIP_MANIFEST), help=f"default: {CLIP_MANIFEST}")
+    p_aud.set_defaults(func=_cmd_bench_audit)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="stride", description=__doc__)
     parser.add_argument("--version", action="version", version=f"stride {__version__}")
@@ -51,6 +93,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="tag the conditions for later scoring: quiet, post_rep, wind, crowd, gym, ...",
     )
     p_run.set_defaults(func=_cmd_run)
+    _add_bench(sub)
     return parser
 
 
