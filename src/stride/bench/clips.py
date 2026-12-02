@@ -25,39 +25,21 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from stride.audio.levels import Levels, measure
 from stride.bench.phrases import Phrase, PhraseGroup
 
 NAME_RE = re.compile(r"^(S\d{2,3})_([A-Za-z0-9-]{1,40})_([a-z]\d{2})$")
 DELIVERIES = ("calm", "post_rep")
 
-FRAME_SECONDS = 0.02
 # Thresholds for audit flags. They describe a clip; they never drop one.
 QUIET_DBFS = -40.0  # typical speech level below this
 NOISY_GAP_DB = 15.0  # speech less than this far above the background
 NEAR_CLIP_DBFS = -1.0
 SHORT_SECONDS = 0.5
-_FULL_SCALE = 32766  # |int16 sample| at or above this counts as clipped
 
 
 class ClipError(ValueError):
     pass
-
-
-@dataclass(frozen=True)
-class Levels:
-    """Loudness of one clip, from 20 ms frame energies (dBFS; 0 = full scale)."""
-
-    seconds: float
-    peak_dbfs: float
-    speech_dbfs: float  # 95th percentile frame: how loud the speech is
-    floor_dbfs: float  # 10th percentile frame: the background between words
-    clipped_samples: int
-    longest_clip_run: int  # consecutive clipped samples: 1-2 is a touch, 10+ is flat-topping
-
-    @property
-    def gap_db(self) -> float:
-        """Speech level above the clip's own background: its built-in SNR, roughly."""
-        return self.speech_dbfs - self.floor_dbfs
 
 
 @dataclass(frozen=True)
@@ -82,10 +64,6 @@ class ClipRecord:
     flags: list[str] = field(default_factory=list)
 
 
-def _db(x: float) -> float:
-    return float(10 * np.log10(x + 1e-12))
-
-
 def read_wav(path: Path) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.int16], int]:
     """Read a 16-bit PCM WAV as (mono float in [-1, 1], raw mono int16, sample rate)."""
     with wave.open(str(path), "rb") as w:
@@ -96,27 +74,6 @@ def read_wav(path: Path) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.int16]
     if ch > 1:
         raw = raw.reshape(-1, ch)[:, 0]  # the page records mono; take the first channel if not
     return raw.astype(np.float64) / 32768.0, raw, sr
-
-
-def measure(x: npt.NDArray[np.float64], raw: npt.NDArray[np.int16], sr: int) -> Levels:
-    n = int(FRAME_SECONDS * sr)
-    if n == 0 or len(x) < n:
-        raise ClipError("clip shorter than one 20 ms frame")
-    frames = x[: len(x) // n * n].reshape(-1, n)
-    energy = np.array([_db(float(e)) for e in np.mean(frames**2, axis=1)])
-    clipped = np.abs(raw.astype(np.int32)) >= _FULL_SCALE
-    longest = run = 0
-    for c in clipped:
-        run = run + 1 if c else 0
-        longest = max(longest, run)
-    return Levels(
-        seconds=round(len(x) / sr, 3),
-        peak_dbfs=round(20 * float(np.log10(np.max(np.abs(x)) + 1e-12)), 2),
-        speech_dbfs=round(float(np.percentile(energy, 95)), 2),
-        floor_dbfs=round(float(np.percentile(energy, 10)), 2),
-        clipped_samples=int(clipped.sum()),
-        longest_clip_run=longest,
-    )
 
 
 def flags_for(lv: Levels) -> list[str]:
@@ -175,7 +132,7 @@ def load_clip(wav: Path, root: Path, phrases: dict[str, Phrase], phrase_version:
         raise ClipError(f"{name}: sidecar says {meta['sample_rate']} Hz, file is {sr} Hz")
     try:
         levels = measure(x, raw, sr)
-    except ClipError as e:
+    except ValueError as e:
         raise ClipError(f"{name}: {e}") from e
     flags = flags_for(levels)
     if reference is None:

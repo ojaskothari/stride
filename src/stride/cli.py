@@ -6,7 +6,7 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from stride import __version__
@@ -44,6 +44,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
     except ImportError as e:
         print(f"stride: {e}. Install the audio extra: pip install -e '.[audio]'", file=sys.stderr)
         return 2
+    if args.save_audio:
+        cfg = replace(cfg, log=replace(cfg.log, save_audio=True))
     return run(cfg, args.env)
 
 
@@ -217,6 +219,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument(
         "--env",
         help="tag the conditions for later scoring: quiet, post_rep, wind, crowd, gym, ...",
+    )
+    p_run.add_argument(
+        "--save-audio",
+        action="store_true",
+        help="also save each utterance as a WAV next to the log (overrides log.save_audio)",
     )
     p_run.set_defaults(func=_cmd_run)
     _add_bench(sub)

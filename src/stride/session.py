@@ -12,7 +12,17 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol
 
-from stride.audio.vad import FRAME_S, Audio, EndReason, NoiseFloor, Segmenter, Utterance, frame_db
+from stride.audio.levels import measure, to_int16
+from stride.audio.vad import (
+    FRAME_S,
+    SAMPLE_RATE,
+    Audio,
+    EndReason,
+    NoiseFloor,
+    Segmenter,
+    Utterance,
+    frame_db,
+)
 from stride.config import Config
 from stride.intent import Intent, IntentKind, parse
 from stride.log import SessionLog
@@ -140,6 +150,8 @@ class Session:
                     if u.t_speech_start is None or u.t_speech_end is None
                     else u.t_speech_end - u.t_speech_start
                 ),
+                # same metrics as the bench clips, to compare live levels with the recordings
+                "levels": _levels(u.audio),
                 "avg_logprob": _r(transcript.avg_logprob) if transcript else None,
                 "no_speech_prob": _r(transcript.no_speech_prob) if transcript else None,
                 "audio": self._log.save_audio(utt_id, u.audio),
@@ -208,3 +220,15 @@ def _finalize(record: dict[str, Any], heard_at: float | None) -> dict[str, Any]:
     # transcript in hand -> reply audible: parse + queue + playback start + output latency
     lat["reply_s"] = _r(heard_at - handled) if heard_at is not None else None
     return {**record, "latency": lat}
+
+
+def _levels(audio: Audio) -> dict[str, float | int] | None:
+    if len(audio) < SAMPLE_RATE // 50:
+        return None
+    lv = measure(audio, to_int16(audio), SAMPLE_RATE)
+    return {
+        "speech_dbfs": lv.speech_dbfs,
+        "floor_dbfs": lv.floor_dbfs,
+        "peak_dbfs": lv.peak_dbfs,
+        "clipped_samples": lv.clipped_samples,
+    }

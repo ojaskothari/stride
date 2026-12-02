@@ -30,3 +30,10 @@ def test_bad_config_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     p.write_text("[rest]\ndefualt_seconds = 120\n", encoding="utf-8")
     assert main(["--config", str(p), "config"]) == 2
     assert "defualt_seconds" in capsys.readouterr().err
+
+
+def test_run_save_audio_flag() -> None:
+    from stride.cli import build_parser
+
+    assert build_parser().parse_args(["run", "--save-audio"]).save_audio is True
+    assert build_parser().parse_args(["run"]).save_audio is False

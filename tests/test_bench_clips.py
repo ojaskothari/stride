@@ -9,12 +9,12 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 
+from stride.audio.levels import measure
 from stride.bench.clips import (
     ClipError,
     audit,
     import_clips,
     load_clip,
-    measure,
     read_manifest,
     read_wav,
     write_manifest,

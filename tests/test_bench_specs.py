@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from stride.bench.clips import ClipRecord, Levels
+from stride.audio.levels import Levels
+from stride.bench.clips import ClipRecord
 from stride.bench.noise import NoiseRecord
 from stride.bench.specs import (
     ENDPOINT_SNRS,
