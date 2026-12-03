@@ -17,9 +17,9 @@ speech recover, and how much gap remains, all evaluated on held-out speakers, no
 then say one word per rep: "done" logs your split, starts the rest, and counts you into the next
 rep. At the end you hear your average, fastest, slowest and how much you faded.
 
-> **Status:** M2 (workouts) is built: plans, a 3-2-1 start, tap-timed splits, auto-rest, rep counts
-> and a spoken summary, on top of the M1 voice timer. Earbud tap and the noise study are later
-> milestones, so there are no accuracy results yet.
+> **Status:** the voice timer (M1) and workouts (M2) work live. M3 has built the noise-study data:
+> 479 recorded commands from 18 speakers, a public noise set, and frozen train/dev/test splits.
+> The benchmark (M4) is next, so there are no accuracy results yet.
 
 ## Try it (macOS)
 
@@ -62,7 +62,8 @@ Cues: "2 minutes left" (rests of 3:00 or more), "1 minute left", "30 seconds", "
 
 Each session is logged to `logs/<time>[-env].jsonl`: transcript, intent, reply, noise floor, and
 latency per stage (silence wait, speech recognition, reply playback, end of speech → reply heard).
-Raw audio is saved only when `log.save_audio = true`.
+Raw audio is saved only with `stride run --save-audio` (or `log.save_audio = true`). Each utterance
+also logs its speech and background level, measured the same way as the noise-study clips.
 
 ### How it works
 
@@ -77,6 +78,43 @@ key tap ─► mic (always open, 0.5 s pre-roll) ─► energy VAD ─► Whispe
 - **Cues** are clips rendered once with macOS `say` and played in-process. Spawning `say` per cue
   measured ~1.2 s of delay, so a countdown can't work that way ([spikes](docs/spikes.md)).
 - **Speech recognition** runs on a worker thread, so decoding never delays a countdown cue.
+
+## Noise study data
+
+The benchmark needs labeled commands spoken in workout noise at known signal-to-noise ratios (SNR).
+`stride bench` builds that set from three inputs:
+
+1. **Commands, recorded by real people.** A [web recording page](docs/record/) prompts each
+   phrase and saves a WAV plus its label, on any phone or laptop mic, with the browser's echo
+   cancellation, noise suppression and auto gain off. So far: 479 calm clips from 18 speakers;
+   recording right after hard reps at the track is next.
+2. **Public noise**, downloaded with pinned checksums: crowds and outdoor scenes, including
+   street traffic (DEMAND), and wind, breathing and footsteps (ESC-50). 125 files in 5 categories.
+   Sources and licenses: [`bench/noise_sources.toml`](bench/noise_sources.toml).
+3. **Mixing** each clip with noise at +20, +10, +5, 0 and −5 dB SNR, measured on the speech
+   itself. Mixes are stored as specs (clip, noise file, offset, SNR) and rebuilt exactly on
+   demand. Endpointing mixes add noise before and after the command, to test when stride decides
+   you've stopped talking.
+
+Clips keep their natural loudness: live audio isn't normalized, so the test set isn't either.
+
+**Splits are frozen before any model runs** ([`bench/splits.toml`](bench/splits.toml)). The test
+set holds four things no model trains on: unseen speakers, unseen noise recordings, held-out
+phrasings, and real post-rep recordings (still to be recorded). Every tuning choice uses a
+separate dev split.
+
+```sh
+.venv/bin/pip install -e '.[dev,bench]'
+.venv/bin/stride bench import        # validate recordings in bench/data/recordings/, write the manifest
+.venv/bin/stride bench audit         # levels per speaker, flagged clips (clipped, quiet, noisy)
+.venv/bin/stride bench noise fetch   # download the public noise (once, ~1 GB)
+.venv/bin/stride bench noise build   # convert to 16 kHz, write the noise manifest
+.venv/bin/stride bench splits        # who is in train / dev / test
+.venv/bin/stride bench grid          # the mix list
+.venv/bin/stride bench listen -n 12  # render a random sample of mixes to listen to
+```
+
+Audio stays out of git; the manifests and scripts that rebuild everything are committed.
 
 ## Docs
 
@@ -119,8 +157,11 @@ src/stride/
   workout/   timer, cues, plans, splits, summaries (pure logic)
   tts/       spoken cues (non-blocking)
   log/       JSONL session logs for live accuracy scoring
+  bench/     noise-study data: clip import, noise sets, mixing, splits, mix grid
   config.py  typed, validated config
   cli.py     `stride` command
+bench/       phrases, noise sources and frozen splits (data itself is gitignored)
+docs/record/ the web recording page
 ```
 
 ## License
