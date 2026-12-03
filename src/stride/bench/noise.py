@@ -126,30 +126,38 @@ class Resuming:
     def __init__(
         self,
         open_at: Callable[[int], IO[bytes]],
-        retries: int = 8,
+        retries: int = 30,
         backoff_s: float = 2.0,
+        max_wait_s: float = 60.0,
     ) -> None:
-        self.open_at, self.retries, self.backoff_s = open_at, retries, backoff_s
+        self.open_at, self.retries = open_at, retries
+        self.backoff_s, self.max_wait_s = backoff_s, max_wait_s
         self.pos, self.reconnects = 0, 0
-        self.raw = open_at(0)
+        self.raw: IO[bytes] | None = open_at(0)
 
     def read(self, n: int = -1) -> bytes:
+        # Reconnecting can fail too (Wi-Fi gone, DNS down), so it is retried like a failed read.
+        # With the defaults this rides out roughly 25 minutes without a connection.
         for attempt in range(self.retries + 1):
             try:
+                if self.raw is None:
+                    self.raw = self.open_at(self.pos)
+                    self.reconnects += 1
                 b = self.raw.read(n)
                 self.pos += len(b)
                 return b
             except (OSError, http.client.HTTPException) as e:
                 if attempt == self.retries:
                     raise NoiseError(f"download failed at byte {self.pos}: {e}") from e
-                self.raw.close()
-                time.sleep(self.backoff_s * (attempt + 1))
-                self.raw = self.open_at(self.pos)
-                self.reconnects += 1
+                if self.raw is not None:
+                    self.raw.close()
+                    self.raw = None
+                time.sleep(min(self.max_wait_s, self.backoff_s * (attempt + 1)))
         raise AssertionError("unreachable")
 
     def close(self) -> None:
-        self.raw.close()
+        if self.raw is not None:
+            self.raw.close()
 
 
 class _Readable(Protocol):

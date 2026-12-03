@@ -88,7 +88,7 @@ include = [
 
 [[source]]
 name = "musan"
-url = "https://www.openslr.org/resources/17/musan.tar.gz"
+url = "https://openslr.elda.org/resources/17/musan.tar.gz"
 kind = "tar.gz"
 license = "CC BY 4.0 (collection); per-file licenses in musan/noise/*/LICENSE"
 attribution = "D. Snyder, G. Chen, D. Povey. MUSAN: A Music, Speech, and Noise Corpus. arXiv:1510.08484"

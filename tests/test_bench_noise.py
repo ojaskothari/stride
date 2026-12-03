@@ -234,6 +234,21 @@ def test_resuming_reconnects_at_the_right_byte() -> None:
     assert offsets[1] == 7000
 
 
+def test_resuming_survives_a_failed_reconnect() -> None:
+    data = bytes(range(256)) * 100
+    calls: list[int] = []
+
+    def open_at(offset: int) -> io.BytesIO:
+        calls.append(offset)
+        if len(calls) == 2:  # the first reconnect finds no network
+            raise OSError("nodename nor servname provided")
+        return _Flaky(data[offset:], ok=10_000)
+
+    r = Resuming(open_at, backoff_s=0)
+    assert b"".join(iter(lambda: r.read(4096), b"")) == data
+    assert calls[1:3] == [10_000, 10_000]  # retried at the same byte after the failure
+
+
 def test_resuming_gives_up() -> None:
     r = Resuming(lambda offset: _Flaky(b"abc", ok=0), retries=2, backoff_s=0)
     with pytest.raises(NoiseError, match="failed at byte 0"):
