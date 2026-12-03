@@ -31,8 +31,10 @@ def label_intent(label: dict[str, Any]) -> Intent:
     return Intent(IntentKind(label["kind"]), **slots)
 
 
-def command_correct(label: dict[str, Any], transcript: str) -> bool:
-    return parse(transcript) == label_intent(label)
+def command_correct(
+    label: dict[str, Any], transcript: str, parser: Callable[[str], Intent] = parse
+) -> bool:
+    return parser(transcript) == label_intent(label)
 
 
 @cache

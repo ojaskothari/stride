@@ -26,6 +26,7 @@ from stride.bench.score import (
     word_errors,
 )
 from stride.bench.specs import MixRow
+from stride.intent import Intent, parse
 
 
 @dataclass(frozen=True)
@@ -47,8 +48,14 @@ class Scored:
     audio_s: float
 
 
-def score(results_path: Path, rows: Sequence[MixRow], clips: dict[str, ClipRecord]) -> list[Scored]:
-    """Every result in the file that matches a grid row, scored against its clip's label."""
+def score(
+    results_path: Path,
+    rows: Sequence[MixRow],
+    clips: dict[str, ClipRecord],
+    parser: Callable[[str], Intent] = parse,
+) -> list[Scored]:
+    """Every result in the file that matches a grid row, scored against its clip's label.
+    ``parser`` turns a transcript into an intent (the rule parser, or a fuzzy fallback)."""
     by_key = {row_key(r): r for r in rows}
     out = []
     for key, res in read_results(results_path).items():
@@ -69,7 +76,7 @@ def score(results_path: Path, rows: Sequence[MixRow], clips: dict[str, ClipRecor
                 test_sets=row.test_sets,
                 category=row.category,
                 snr=row.spec.snr_db,
-                correct=command_correct(clip.intent, res["text"]),
+                correct=command_correct(clip.intent, res["text"], parser),
                 errors=e,
                 words=n,
                 stt_s=res["stt_s"],

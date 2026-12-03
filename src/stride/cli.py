@@ -227,6 +227,14 @@ def _cmd_bench_report(args: argparse.Namespace) -> int:
 
     rows = select(read_grid(Path(args.grid)), args.split, "asr")
     clips = {c.id: c for c in read_manifest(Path(args.manifest))}
+    fuzzy = None
+    if args.fuzzy:
+        from stride.bench.phrases import PhraseGroup, load_phrases
+        from stride.intent.fuzzy import FuzzyParser
+
+        _, phrases = load_phrases(Path(args.phrases))
+        known = [(p.text, p.label) for p in phrases if p.group is PhraseGroup.CORE and p.text]
+        fuzzy = FuzzyParser(known, cutoff=args.fuzzy)
     configs = {}
     for p in sorted(Path(args.results).glob("*.jsonl")):
         if p.name.endswith(".meta.jsonl"):
@@ -234,6 +242,8 @@ def _cmd_bench_report(args: argparse.Namespace) -> int:
         scored = score(p, rows, clips)
         if scored:
             configs[p.stem] = scored
+            if fuzzy is not None:
+                configs[f"{p.stem}__fuzzy{args.fuzzy:g}"] = score(p, rows, clips, fuzzy.parse)
     if not configs:
         print(f"stride: no {args.split} results in {args.results}", file=sys.stderr)
         return 2
@@ -317,6 +327,13 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_rep.add_argument("--baseline", default=BASELINE, help=f"default: {BASELINE}")
     p_rep.add_argument("--results", default=str(RESULTS), help=f"default: {RESULTS}")
     p_rep.add_argument("--out", help=f"default: {REPORTS}/<split>.md")
+    p_rep.add_argument(
+        "--fuzzy",
+        type=float,
+        metavar="CUTOFF",
+        help="also score with the fuzzy fallback at this similarity cutoff (e.g. 0.8)",
+    )
+    p_rep.add_argument("--phrases", default=str(PHRASES), help=f"default: {PHRASES}")
     p_rep.add_argument("--grid", default=str(GRID), help=f"default: {GRID}")
     p_rep.add_argument("--manifest", default=str(CLIP_MANIFEST), help=f"default: {CLIP_MANIFEST}")
     p_rep.set_defaults(func=_cmd_bench_report)
