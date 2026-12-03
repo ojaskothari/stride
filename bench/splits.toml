@@ -1,0 +1,34 @@
+# Frozen train / dev / test rules for the noise study. Decided 2026-12-02, before any model was run.
+# Never edit after results exist: a new rule needs a new version and a decision-log entry.
+#
+# A clip is TEST if any test rule matches (it may be in several test sets), else DEV if its speaker
+# is a dev speaker, else TRAIN. Assignment is a salted hash of a stable id, so adding new speakers,
+# sessions or noise files never moves anything already assigned.
+#
+# Test sets:
+#   unseen_speaker   every clip from a held-out speaker
+#   unseen_phrasing  every heldout / own_words phrase (from phrases.toml), from any speaker
+#   real_post_rep    the owner's post-rep sessions that fall in the reserved bucket
+#   unseen_noise     (mixes) any mix whose noise file is a test noise file
+# DEV is for every tuning choice in M4/M5 (prompts, thresholds, which config ships). Test sets are
+# only read for the final numbers.
+
+version = 1
+salt = "stride-splits-v1"
+
+[speakers]
+owner = "S01"           # the author: never an unseen speaker; reported separately
+test_fraction = 0.3333  # hash < this -> test speaker
+dev_fraction = 0.1667   # test_fraction <= hash < test + dev -> dev speaker
+
+[post_rep]
+# The owner's post-rep sessions (by session id): hash < this -> reserved for real_post_rep.
+test_fraction = 0.5
+
+[noise]
+# Per category, files ranked by hash: the first ceil(n * test_fraction) are test, the next
+# ceil(n * dev_fraction) dev. The noise set is fixed once downloaded, so ranking (exact
+# proportions per category) is safe here, unlike for speakers, who keep arriving.
+test_fraction = 0.3
+dev_fraction = 0.15
+always_test_sources = ["own"]  # the author's own track / gym / meet recordings

@@ -92,6 +92,10 @@ def test_tap_speak_reply_and_latency_log(log: SessionLog) -> None:
     assert rec["intent"] == "start_rest"
     assert rec["reply"] == "Resting 1 minute 30"
     assert rec["audio"] is None  # evaluation recording is off by default
+    lv = rec["levels"]  # measured like the bench clips: speech -30 dBFS over a -60 floor
+    assert lv["speech_dbfs"] == pytest.approx(-30, abs=1)
+    assert lv["floor_dbfs"] == pytest.approx(-60, abs=1)
+    assert lv["clipped_samples"] == 0
     lat = rec["latency"]
     wait = Config().audio.silence_end_ms / 1000
     assert lat["hangover_s"] == pytest.approx(wait, abs=0.03)
