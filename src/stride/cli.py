@@ -241,6 +241,19 @@ def _cmd_bench_report(args: argparse.Namespace) -> int:
     text = report(configs, args.baseline, [clips[c] for c in sorted(in_split)], args.split)
     out = Path(args.out or REPORTS / f"{args.split}.md")
     out.parent.mkdir(parents=True, exist_ok=True)
+    from importlib.util import find_spec
+
+    from stride.bench.charts import accuracy_vs_snr, keys_in
+
+    if find_spec("matplotlib") is None:
+        print("(charts skipped: install the [bench] extra for matplotlib)", file=sys.stderr)
+    elif keys_in(configs):
+        png = accuracy_vs_snr(
+            configs,
+            out.with_name(f"{out.stem}_accuracy_vs_snr.png"),
+            f"Command accuracy vs noise level ({args.split} split)",
+        )
+        text = text.replace("\n## Overall", f"\n![accuracy vs SNR]({png.name})\n\n## Overall", 1)
     out.write_text(text, encoding="utf-8")
     print(text)
     print(f"wrote {out}")

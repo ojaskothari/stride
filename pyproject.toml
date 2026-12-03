@@ -26,7 +26,7 @@ dev = [
 # Live audio + on-device STT. Kept optional so core logic and CI stay lightweight.
 audio = ["faster-whisper>=1.0", "sounddevice>=0.4.7", "numpy>=1.26"]
 # Noise-study data tools (stride bench ...).
-bench = ["numpy>=1.26", "soxr>=0.3", "whisper-normalizer>=1.0"]
+bench = ["numpy>=1.26", "soxr>=0.3", "whisper-normalizer>=1.0", "matplotlib>=3.7"]
 # Noise suppression for the benchmark (and the app, if it wins). DeepFilterNet's last release has
 # wheels up to Python 3.11 and pins numpy < 2; torch is the heavy part (~1 GB).
 enhance = [
@@ -70,6 +70,8 @@ module = [
   "soxr",
   "whisper_normalizer",
   "whisper_normalizer.*",
+  "matplotlib",
+  "matplotlib.*",
   "pyrnnoise",
   "df",
   "df.*",

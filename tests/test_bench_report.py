@@ -155,3 +155,23 @@ def test_cli_report(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert "| `base` | 77.8" in (tmp_path / "dev.md").read_text()
     assert main([*args[:2], "--split", "test", *args[2:]]) == 2  # nothing scored for test
     assert "no test results" in capsys.readouterr().err
+
+
+def test_chart(tmp_path: Path) -> None:
+    pytest.importorskip("matplotlib")
+    from stride.bench.charts import accuracy_vs_snr, parse_key, spread
+
+    a = score(_results(tmp_path / "a.jsonl", _texts()), ROWS, CLIPS)
+    cfgs = {"base.en__none__prompt__beam5": a, "base.en__rnnoise__prompt__beam5": a}
+    png = accuracy_vs_snr(cfgs, tmp_path / "c.png", "t", reps=20)
+    assert png.read_bytes()[:4] == b"\x89PNG"
+    assert parse_key("tiny.en__deepfilternet__noprompt__beam5") == (
+        "tiny.en",
+        "deepfilternet",
+        "noprompt",
+    )
+    assert spread([(50.0, "a"), (48.0, "b"), (90.0, "c")], 6.0) == [
+        (48.0, "b"),
+        (54.0, "a"),
+        (90.0, "c"),
+    ]
