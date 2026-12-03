@@ -22,7 +22,8 @@ Audio = npt.NDArray[np.float64]
 
 def _tone(seconds: float, amp: float, sr: int = SR, hz: float = 440.0) -> Audio:
     t = np.arange(int(seconds * sr)) / sr
-    return amp * np.sin(2 * np.pi * hz * t)
+    out: Audio = amp * np.sin(2 * np.pi * hz * t)
+    return out
 
 
 def _clip(amp: float = 0.1, pad: float = 0.5) -> Audio:

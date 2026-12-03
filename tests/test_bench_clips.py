@@ -35,7 +35,8 @@ SR = 24000
 
 def _tone(seconds: float = 1.0, amp: float = 0.5, sr: int = SR) -> npt.NDArray[np.float64]:
     t = np.arange(int(seconds * sr)) / sr
-    return amp * np.sin(2 * np.pi * 440 * t)
+    out: npt.NDArray[np.float64] = amp * np.sin(2 * np.pi * 440 * t)
+    return out
 
 
 def _speech_like() -> npt.NDArray[np.float64]:
