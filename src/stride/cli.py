@@ -23,6 +23,8 @@ NOISE_ROOT = Path("bench/data/noise")
 NOISE_MANIFEST = Path("bench/data/manifests/noise.jsonl")
 GRID = Path("bench/data/manifests/mixes.jsonl")
 RESULTS = Path("bench/data/results")
+REPORTS = Path("bench/reports")
+BASELINE = "base.en__none__prompt__beam5"  # what the app shipped with before M4
 
 
 def _resolve_config_path(arg: str | None) -> Path | None:
@@ -217,6 +219,34 @@ def _cmd_bench_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_bench_report(args: argparse.Namespace) -> int:
+    from stride.bench.clips import read_manifest
+    from stride.bench.report import report, score
+    from stride.bench.run import select
+    from stride.bench.specs import read_grid
+
+    rows = select(read_grid(Path(args.grid)), args.split, "asr")
+    clips = {c.id: c for c in read_manifest(Path(args.manifest))}
+    configs = {}
+    for p in sorted(Path(args.results).glob("*.jsonl")):
+        if p.name.endswith(".meta.jsonl"):
+            continue
+        scored = score(p, rows, clips)
+        if scored:
+            configs[p.stem] = scored
+    if not configs:
+        print(f"stride: no {args.split} results in {args.results}", file=sys.stderr)
+        return 2
+    in_split = {r.spec.clip_id for r in rows}
+    text = report(configs, args.baseline, [clips[c] for c in sorted(in_split)], args.split)
+    out = Path(args.out or REPORTS / f"{args.split}.md")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    print(text)
+    print(f"wrote {out}")
+    return 0
+
+
 def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     bench = sub.add_parser("bench", help="noise-study data and benchmark tools")
     bsub = bench.add_subparsers(dest="bench_command", required=True)
@@ -269,6 +299,14 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_run.add_argument("--recordings", default=str(RECORDINGS), help=f"default: {RECORDINGS}")
     p_run.add_argument("--noise-root", default=str(NOISE_ROOT), help=f"default: {NOISE_ROOT}")
     p_run.set_defaults(func=_cmd_bench_run)
+    p_rep = bsub.add_parser("report", help="score saved transcripts: tables with intervals")
+    p_rep.add_argument("--split", choices=["train", "dev", "test"], default="dev")
+    p_rep.add_argument("--baseline", default=BASELINE, help=f"default: {BASELINE}")
+    p_rep.add_argument("--results", default=str(RESULTS), help=f"default: {RESULTS}")
+    p_rep.add_argument("--out", help=f"default: {REPORTS}/<split>.md")
+    p_rep.add_argument("--grid", default=str(GRID), help=f"default: {GRID}")
+    p_rep.add_argument("--manifest", default=str(CLIP_MANIFEST), help=f"default: {CLIP_MANIFEST}")
+    p_rep.set_defaults(func=_cmd_bench_report)
     noise = bsub.add_parser("noise", help="public noise set: fetch and build")
     nsub = noise.add_subparsers(dest="noise_command", required=True)
     for name, func, text in (

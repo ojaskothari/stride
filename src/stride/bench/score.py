@@ -5,12 +5,14 @@ slots (``Intent`` equality ignores the text). For non-commands ("that one hurt")
 UNKNOWN, so a hallucinated command counts as an error.
 
 WER uses Whisper's English text normalizer, the standard in published results, so numbers are
-comparable with other work. Known quirk: it sometimes merges adjacent numbers ("four hundred three
-minute" -> "403 minute"), counting a few correct transcripts of plan phrases as word errors.
+comparable with other work ("4x400" is first read as "4 by 400"). Known quirk: it sometimes
+merges adjacent numbers ("four hundred three minute" -> "403 minute"), counting a few correct
+transcripts of plan phrases as word errors.
 """
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
@@ -41,8 +43,13 @@ def _normalizer() -> Callable[[str], str]:
     return n
 
 
+_TIMES = re.compile(r"(\d)\s*[x\u00d7]\s*(\d)", re.IGNORECASE)
+
+
 def normalize(text: str) -> list[str]:
-    return _normalizer()(text).split()
+    """Whisper's normalizer, plus one step: "4x400" is how Whisper writes "4 by 400", so a
+    number-x-number is read as "by" (otherwise every plan transcript gets a word error)."""
+    return _normalizer()(_TIMES.sub(r"\1 by \2", text)).split()
 
 
 def word_errors(reference: str, hypothesis: str) -> tuple[int, int]:

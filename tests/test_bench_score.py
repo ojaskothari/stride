@@ -43,6 +43,9 @@ def test_word_errors_are_normalized() -> None:
     assert word_errors("start my rest", "start rest") == (1, 3)  # deletion
     assert word_errors("stop", "stop stop it") == (2, 1)  # insertions can exceed the length
     assert word_errors("", "") == (0, 0)
+    assert word_errors("4 by 400, 3 minute rest", "4x400, 3 minute rest.") == (0, 6)
+    assert word_errors("6 by 200", "6 \u00d7 200") == (0, 3)
+    assert word_errors("relax", "re lax")[0] > 0  # only digit-x-digit is touched
 
 
 def test_corpus_wer_weights_by_words() -> None:
