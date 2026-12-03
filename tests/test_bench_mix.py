@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import numpy.typing as npt
 import pytest
@@ -33,7 +35,7 @@ def _noise(seconds: float = 5.0, seed: int = 0) -> Audio:
     return np.random.default_rng(seed).normal(0, 0.05, int(seconds * SR))
 
 
-def _db(x: float) -> float:
+def _db(x: float | np.floating[Any]) -> float:
     return float(10 * np.log10(x))
 
 
