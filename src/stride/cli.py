@@ -22,6 +22,7 @@ NOISE_SOURCES = Path("bench/noise_sources.toml")
 NOISE_ROOT = Path("bench/data/noise")
 NOISE_MANIFEST = Path("bench/data/manifests/noise.jsonl")
 GRID = Path("bench/data/manifests/mixes.jsonl")
+RESULTS = Path("bench/data/results")
 
 
 def _resolve_config_path(arg: str | None) -> Path | None:
@@ -178,6 +179,44 @@ def _cmd_bench_listen(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_bench_run(args: argparse.Namespace) -> int:
+    from stride.bench.run import RunConfig, run, select
+    from stride.bench.specs import read_grid
+
+    rows = select(read_grid(Path(args.grid)), args.split, args.task, args.sample)
+    if not rows:
+        print("stride: no mixes match", file=sys.stderr)
+        return 2
+
+    def progress(i: int, n: int, elapsed: float) -> None:
+        if i == n or i % 25 == 0:
+            eta = elapsed / i * (n - i)
+            print(
+                f"\r  {i}/{n} mixes · {elapsed / 60:.0f} min · ~{eta / 60:.0f} min left   ", end=""
+            )
+
+    for stt in args.stt:
+        for enh in args.enhance:
+            cfg = RunConfig(stt, enh, prompt=not args.no_prompt)
+            print(
+                f"{cfg.key}: {len(rows)} mixes ({args.split or 'all'}, {args.task or 'all tasks'})"
+            )
+            path = run(
+                cfg,
+                rows,
+                Path(args.out),
+                clips=Path(args.manifest),
+                noise=Path(args.noise),
+                recordings=Path(args.recordings),
+                noise_root=Path(args.noise_root),
+                workers=args.workers,
+                threads=args.threads,
+                progress=progress,
+            )
+            print(f"\n  -> {path}")
+    return 0
+
+
 def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     bench = sub.add_parser("bench", help="noise-study data and benchmark tools")
     bsub = bench.add_subparsers(dest="bench_command", required=True)
@@ -212,6 +251,24 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_lis.add_argument("--recordings", default=str(RECORDINGS), help=f"default: {RECORDINGS}")
     p_lis.add_argument("--noise-root", default=str(NOISE_ROOT), help=f"default: {NOISE_ROOT}")
     p_lis.set_defaults(func=_cmd_bench_listen)
+    p_run = bsub.add_parser("run", help="transcribe mixes with each model x enhancer (resumable)")
+    p_run.add_argument("--stt", nargs="+", default=["base.en"], help="faster-whisper models")
+    p_run.add_argument(
+        "--enhance", nargs="+", default=["none"], help="none / rnnoise / deepfilternet"
+    )
+    p_run.add_argument("--no-prompt", action="store_true", help="no vocabulary prompt (baseline)")
+    p_run.add_argument("--split", choices=["train", "dev", "test"], default="dev")
+    p_run.add_argument("--task", choices=["asr", "endpoint"], default="asr")
+    p_run.add_argument("--sample", type=float, default=1.0, help="fraction of clips (stable)")
+    p_run.add_argument("--workers", type=int, default=4)
+    p_run.add_argument("--threads", type=int, default=2, help="CPU threads per worker")
+    p_run.add_argument("--out", default=str(RESULTS), help=f"default: {RESULTS}")
+    p_run.add_argument("--grid", default=str(GRID), help=f"default: {GRID}")
+    p_run.add_argument("--manifest", default=str(CLIP_MANIFEST), help=f"default: {CLIP_MANIFEST}")
+    p_run.add_argument("--noise", default=str(NOISE_MANIFEST), help=f"default: {NOISE_MANIFEST}")
+    p_run.add_argument("--recordings", default=str(RECORDINGS), help=f"default: {RECORDINGS}")
+    p_run.add_argument("--noise-root", default=str(NOISE_ROOT), help=f"default: {NOISE_ROOT}")
+    p_run.set_defaults(func=_cmd_bench_run)
     noise = bsub.add_parser("noise", help="public noise set: fetch and build")
     nsub = noise.add_subparsers(dest="noise_command", required=True)
     for name, func, text in (

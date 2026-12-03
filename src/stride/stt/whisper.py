@@ -17,12 +17,14 @@ from stride.audio.vad import SAMPLE_RATE, Audio
 from stride.stt.base import VOCAB_PROMPT, Transcript
 
 
-def load_model(model: str, compute_type: str) -> WhisperModel:
-    """Use the local copy if there is one (works offline at the track); download only if not."""
+def load_model(model: str, compute_type: str, cpu_threads: int = 0) -> WhisperModel:
+    """Use the local copy if there is one (works offline at the track); download only if not.
+    ``cpu_threads=0`` lets CTranslate2 choose (the live app); the benchmark sets it per worker."""
+    kw = {"device": "cpu", "compute_type": compute_type, "cpu_threads": cpu_threads}
     try:
-        return WhisperModel(model, device="cpu", compute_type=compute_type, local_files_only=True)
+        return WhisperModel(model, local_files_only=True, **kw)
     except Exception:  # not cached yet; faster-whisper raises various hub errors here
-        return WhisperModel(model, device="cpu", compute_type=compute_type)
+        return WhisperModel(model, **kw)
 
 
 class WhisperTranscriber:
@@ -32,9 +34,10 @@ class WhisperTranscriber:
         compute_type: str = "int8",
         vocab_prompt: bool = True,
         beam_size: int = 5,
+        cpu_threads: int = 0,
     ) -> None:
         self._model_name = model
-        self._model = load_model(model, compute_type)
+        self._model = load_model(model, compute_type, cpu_threads)
         self._prompt = VOCAB_PROMPT if vocab_prompt else None
         self._beam = beam_size
         # The first call pays one-off setup costs; pay them now, not on the first command.

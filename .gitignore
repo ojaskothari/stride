@@ -47,3 +47,5 @@ CLAUDE.md
 # derived from the clip + noise manifests and splits; rebuild with `stride bench grid`
 bench/data/manifests/mixes.jsonl
 bench/data/listen/
+# benchmark transcripts; summaries go in the report
+bench/data/results/
