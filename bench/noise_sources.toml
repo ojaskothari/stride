@@ -64,6 +64,24 @@ license = "CC BY 4.0"
 attribution = "J. Thiemann, N. Ito, E. Vincent. DEMAND. Zenodo, doi:10.5281/zenodo.1227121"
 include = ["STRAFFIC/ch01.wav"]
 
+[[source]]
+name = "demand-NRIVER"
+url = "https://zenodo.org/api/records/1227121/files/NRIVER_16k.zip/content"
+kind = "zip"
+checksum = "md5:54264db61d3fe073fb81f2e40e0d19b5"
+license = "CC BY 4.0"
+attribution = "J. Thiemann, N. Ito, E. Vincent. DEMAND. Zenodo, doi:10.5281/zenodo.1227121"
+include = ["NRIVER/ch01.wav"]
+
+[[source]]
+name = "demand-PRESTO"
+url = "https://zenodo.org/api/records/1227121/files/PRESTO_16k.zip/content"
+kind = "zip"
+checksum = "md5:b98d2e6854eeebb397f29a8ad7457092"
+license = "CC BY 4.0"
+attribution = "J. Thiemann, N. Ito, E. Vincent. DEMAND. Zenodo, doi:10.5281/zenodo.1227121"
+include = ["PRESTO/ch01.wav"]
+
 # --- ESC-50 (Piczak, 2015): 5-second clips cut from Freesound recordings -----------------------
 # Pinned to a commit. Clips sharing a source recording are one group for splitting.
 # File names end in the class number: 16 wind, 23 breathing, 25 footsteps.
@@ -83,19 +101,8 @@ include = [
   "*/audio/*-25.wav",
 ]
 
-# --- MUSAN (Snyder, Chen, Povey, 2015): noise part only, streamed from the 11 GB archive -------
-# Per-file licenses are listed in musan/noise/*/LICENSE.
-
-[[source]]
-name = "musan"
-url = "https://openslr.elda.org/resources/17/musan.tar.gz"
-kind = "tar.gz"
-license = "CC BY 4.0 (collection); per-file licenses in musan/noise/*/LICENSE"
-attribution = "D. Snyder, G. Chen, D. Povey. MUSAN: A Music, Speech, and Noise Corpus. arXiv:1510.08484"
-include = ["musan/README", "musan/noise/*"]
-
 # --- the author's own recordings (track, gym, meets): always test noise ------------------------
-# Put 16-bit WAVs under bench/data/noise/src/own/<category>/.
+# Put 16-bit WAVs under bench/data/noise/src/own/<category>/, then add a pick per category.
 
 [[source]]
 name = "own"
@@ -132,6 +139,24 @@ group = "dir"
 [[pick]]
 source = "demand-NPARK"
 glob = "NPARK/ch01.wav"
+category = "outdoor"
+group = "dir"
+
+[[pick]]
+source = "demand-PRESTO"
+glob = "PRESTO/ch01.wav"
+category = "crowd"
+group = "dir"
+
+[[pick]]
+source = "demand-NRIVER"
+glob = "NRIVER/ch01.wav"
+category = "outdoor"
+group = "dir"
+
+[[pick]]
+source = "demand-STRAFFIC"
+glob = "STRAFFIC/ch01.wav"
 category = "outdoor"
 group = "dir"
 

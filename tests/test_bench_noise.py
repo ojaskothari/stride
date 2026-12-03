@@ -52,7 +52,7 @@ def _md5(path: Path) -> str:
 
 def test_repo_sources_file_is_valid() -> None:
     sources, picks = load_sources(REPO_SOURCES)
-    assert {"esc50", "musan", "own"} <= {s.name for s in sources}
+    assert {"esc50", "demand-PRESTO", "own"} <= {s.name for s in sources}
     assert all(s.license for s in sources)
     assert picks
 
