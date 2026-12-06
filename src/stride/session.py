@@ -25,6 +25,8 @@ from stride.audio.vad import (
 )
 from stride.config import Config
 from stride.intent import Intent, IntentKind, parse
+from stride.intent.fuzzy import FuzzyParser
+from stride.intent.known import KNOWN_PHRASES
 from stride.log import SessionLog
 from stride.stt import Transcript
 from stride.workout import Coach, Speech
@@ -68,6 +70,8 @@ class Session:
     ) -> None:
         self.cfg = cfg
         self.coach = Coach(cfg, lead_s=lead_s)
+        cutoff = cfg.intent.fuzzy_cutoff
+        self._fuzzy = FuzzyParser(KNOWN_PHRASES, cutoff) if cutoff > 0 else None
         self._speaker = speaker
         self._log = log
         self._floor = NoiseFloor()
@@ -126,7 +130,9 @@ class Session:
     def heard(self, u: Utterance, transcript: Transcript | None, now: float) -> Heard:
         """Act on a finished utterance. ``transcript`` is None when there was no speech."""
         text = transcript.text if transcript else ""
-        intent = parse(text) if u.reason is not EndReason.NO_SPEECH else Intent(IntentKind.UNKNOWN)
+        intent, fuzzy = Intent(IntentKind.UNKNOWN), None
+        if u.reason is not EndReason.NO_SPEECH:
+            intent, fuzzy = self._understand(text)
         utt_id = self._next_id
         self._next_id += 1
         # The tap time ends a rep: the transcript arrives 1-2 s after the athlete crossed the line.
@@ -142,6 +148,7 @@ class Session:
                 "transcript": text,
                 "intent": intent.kind.value,
                 "seconds": intent.seconds,
+                "fuzzy": _r(fuzzy),  # similarity when the fuzzy fallback chose the intent
                 "reply": reply.text,
                 "floor_db": _r(u.floor_db, 1),
                 "peak_db": _r(u.peak_db, 1),
@@ -167,6 +174,14 @@ class Session:
         self._speaker.say(reply)
         self._write_events()
         return Heard(text, intent, reply)
+
+    def _understand(self, text: str) -> tuple[Intent, float | None]:
+        """The rule parser; when it finds nothing, the nearest known phrase (and its score)."""
+        intent = parse(text)
+        if intent.kind is not IntentKind.UNKNOWN or self._fuzzy is None:
+            return intent, None
+        m = self._fuzzy.match(text)
+        return m if m is not None else (intent, None)
 
     def tick(self, now: float) -> list[Speech]:
         cues = self.coach.tick(now)

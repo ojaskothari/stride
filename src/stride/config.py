@@ -43,6 +43,11 @@ class SttConfig:
 
 
 @dataclass(frozen=True)
+class IntentConfig:
+    fuzzy_cutoff: float = 0.7  # 0 turns the fuzzy fallback off
+
+
+@dataclass(frozen=True)
 class EnhanceConfig:
     backend: str = "none"
 
@@ -72,6 +77,7 @@ class Config:
     rest: RestConfig = field(default_factory=RestConfig)
     cues: CueConfig = field(default_factory=CueConfig)
     stt: SttConfig = field(default_factory=SttConfig)
+    intent: IntentConfig = field(default_factory=IntentConfig)
     enhance: EnhanceConfig = field(default_factory=EnhanceConfig)
     audio: AudioConfig = field(default_factory=AudioConfig)
     tts: TtsConfig = field(default_factory=TtsConfig)
@@ -166,6 +172,8 @@ def _validate(cfg: Config) -> None:
 
     if not cfg.stt.model:
         raise ConfigError("stt.model must not be empty")
+    if not 0.0 <= cfg.intent.fuzzy_cutoff <= 1.0:
+        raise ConfigError("intent.fuzzy_cutoff must be between 0 (off) and 1")
     if cfg.enhance.backend not in ENHANCERS:
         raise ConfigError(f"enhance.backend must be one of {ENHANCERS}")
     if cfg.tts.backend not in TTS_BACKENDS:

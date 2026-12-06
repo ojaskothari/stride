@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -7,7 +8,7 @@ import numpy as np
 import pytest
 
 from stride.audio.vad import FRAME, FRAME_S, Audio, EndReason, Utterance
-from stride.config import Config
+from stride.config import Config, IntentConfig
 from stride.intent import Intent, IntentKind
 from stride.log import SessionLog, read_log
 from stride.session import Session
@@ -230,3 +231,30 @@ def test_done_split_ends_at_the_tap_and_is_logged(log: SessionLog) -> None:
     log.close()
     split_rec = next(r for r in read_log(log.path) if r["type"] == "split")
     assert split_rec["seconds"] == pytest.approx(split, abs=0.01)
+
+
+def _say(s: Session, clk: Clock, text: str) -> IntentKind:
+    clk.frames(s, 1.0, -60)
+    s.tap(clk.t)
+    clk.frames(s, 0.5, -30)
+    u = s.tap(clk.t)
+    assert u is not None
+    return s.heard(u, Transcript(text, 0.2), clk.t).intent.kind
+
+
+def test_fuzzy_fallback_recovers_near_miss_and_is_logged(log: SessionLog) -> None:
+    spk, clk = FakeSpeaker(), Clock()
+    s = Session(Config(), spk, log)
+    assert _say(s, clk, "Summery.") is IntentKind.SUMMARY  # rules alone: unknown
+    assert _say(s, clk, "stop") is IntentKind.STOP
+    s.flush()
+    log.close()
+    a, b = [r for r in read_log(log.path) if r["type"] == "utterance"]
+    assert a["fuzzy"] == pytest.approx(0.857, abs=1e-3)
+    assert b["fuzzy"] is None  # the rule parser handled it
+
+
+def test_fuzzy_cutoff_zero_turns_it_off() -> None:
+    cfg = replace(Config(), intent=IntentConfig(fuzzy_cutoff=0.0))
+    s, clk = Session(cfg, FakeSpeaker()), Clock()
+    assert _say(s, clk, "Summery.") is IntentKind.UNKNOWN

@@ -61,6 +61,8 @@ def test_custom_cue_schedule() -> None:
         ({"cues": {"marks": [10.5]}}, "list of integers"),
         ({"cues": {"marks": [60, 30], "min_rest": {"120": 180}}}, "not in cues.marks"),
         ({"cues": {"min_rest": {"two": 180}}}, "whole seconds"),
+        ({"intent": {"fuzzy_cutoff": 1.5}}, "fuzzy_cutoff"),
+        ({"intent": {"fuzzy_cutoff": -0.1}}, "fuzzy_cutoff"),
         ({"enhance": {"backend": "krisp"}}, "enhance.backend"),
         ({"tts": {"backend": "elevenlabs"}}, "tts.backend"),
         ({"tts": {"backend": "pyttsx3"}}, "tts.backend"),  # removed: same startup cost as say
