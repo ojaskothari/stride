@@ -46,7 +46,7 @@ from stride.bench.clips import ClipRecord
 from stride.bench.score import Estimate, bootstrap, command_correct, paired_difference
 from stride.intent import Intent, IntentKind, parse
 
-METHODS = ("energy", "silero_600", "silero_300", "command")
+METHODS = ("energy", "silero_600", "silero_300", "command", "command_retry")
 LEAD_S = 0.3  # audio kept before the onset (as the live segmenter does)
 TAIL_S = 0.2  # audio kept after the last speech
 CUT_TOLERANCE_S = 0.05  # the true end is a frame-level estimate
@@ -157,46 +157,64 @@ def command_complete(
     complete: Callable[[str], bool] = is_complete,
     check_after_s: float = 0.2,
     silence_s: float = 0.6,
+    retry_empty: bool = False,
+    name: str = "command",
 ) -> Outcome:
     """Check at each pause whether the words so far already make a command.
 
     A check's result only counts if no speech arrived while it ran (the athlete wasn't mid-
-    sentence). ``complete`` decides what a whole command is (:func:`is_complete`)."""
+    sentence). ``complete`` decides what a whole command is (:func:`is_complete`).
+    ``retry_empty``: if the full wait ends on an empty transcript (a breath or a footstep taken
+    for speech), keep listening instead of giving up before the athlete has spoken."""
     tr = SpeechTracker()
     end = len(probs) * SILERO_WINDOW_S
     calls = 0
     checked = False  # one check per pause
+    t_listen = 0.0  # (re)start of listening, for the no-speech timeout
+    cpu_free = 0.0  # one transcription at a time
     flight: tuple[float, float, str, tuple[float, float]] | None = None  # start, finish, text, kept
+
+    def say(kept: tuple[float, float], at: float) -> tuple[str, float]:
+        nonlocal calls, cpu_free
+        calls += 1
+        cpu_free = max(at, cpu_free) + stt_s
+        return _say(audio, kept, transcribe), cpu_free
+
     for i, p in enumerate(probs):
         t = (i + 1) * SILERO_WINDOW_S
         if tr.push(float(p), t):
             checked = False
-        if tr.onset is None or tr.last_speech is None:
-            if t >= START_TIMEOUT_S:
-                return Outcome("command", t, (0.0, 0.0), "", t, calls)
+        onset, last = tr.onset, tr.last_speech
+        if onset is None or last is None:
+            if t - t_listen >= START_TIMEOUT_S:
+                return Outcome(name, t, (0.0, 0.0), "", max(t, cpu_free), calls)
             continue
-        quiet_since_check = flight is not None and tr.last_speech <= flight[0]
+        quiet_since_check = flight is not None and last <= flight[0]
         if flight is not None and t >= flight[1]:
             if quiet_since_check and complete(flight[2]):
-                return Outcome("command", flight[0], flight[3], flight[2], flight[1], calls)
+                return Outcome(name, flight[0], flight[3], flight[2], flight[1], calls)
             flight = None
         sil = tr.silence_s(t)
         if sil >= silence_s:  # the full wait: take whatever was said
             if flight is not None and quiet_since_check:
-                return Outcome("command", t, flight[3], flight[2], max(t, flight[1]), calls)
-            kept = (max(0.0, tr.onset - LEAD_S), min(end, tr.last_speech + TAIL_S))
-            busy_until = flight[1] if flight is not None else t
-            text = _say(audio, kept, transcribe)
-            return Outcome("command", t, kept, text, max(t, busy_until) + stt_s, calls + 1)
+                kept, text, ready = flight[3], flight[2], max(t, flight[1])
+            else:
+                kept = (max(0.0, onset - LEAD_S), min(end, last + TAIL_S))
+                text, ready = say(kept, t)
+            if retry_empty and not text.strip():
+                tr, flight, checked, t_listen = SpeechTracker(), None, False, t
+                continue
+            return Outcome(name, t, kept, text, ready, calls)
         if sil >= check_after_s and not checked and flight is None:
-            kept = (max(0.0, tr.onset - LEAD_S), t)
-            flight = (t, t + stt_s, _say(audio, kept, transcribe), kept)
-            calls += 1
+            kept = (max(0.0, onset - LEAD_S), t)
+            text, ready = say(kept, t)
+            flight = (t, ready, text, kept)
             checked = True
     if tr.onset is None:
-        return Outcome("command", None, (0.0, 0.0), "", math.inf, calls)
+        return Outcome(name, None, (0.0, 0.0), "", math.inf, calls)
     kept = (max(0.0, tr.onset - LEAD_S), end)
-    return Outcome("command", None, kept, _say(audio, kept, transcribe), math.inf, calls + 1)
+    text, _ = say(kept, end)
+    return Outcome(name, None, kept, text, math.inf, calls)
 
 
 def silero_probs(audio: Audio) -> list[float]:
@@ -209,7 +227,11 @@ def silero_probs(audio: Audio) -> list[float]:
 
 
 def run_all(
-    audio: Audio, transcribe: Transcribe, stt_s: float, probs: Sequence[float]
+    audio: Audio,
+    transcribe: Transcribe,
+    stt_s: float,
+    probs: Sequence[float],
+    methods: Sequence[str] = METHODS,
 ) -> list[Outcome]:
     cache: dict[tuple[int, int], str] = {}
 
@@ -219,12 +241,16 @@ def run_all(
             cache[key] = transcribe(x)
         return cache[key]
 
-    return [
-        energy(audio, cached, stt_s),
-        silero("silero_600", probs, audio, cached, stt_s, 0.6),
-        silero("silero_300", probs, audio, cached, stt_s, 0.3),
-        command_complete(probs, audio, cached, stt_s),
-    ]
+    run: dict[str, Callable[[], Outcome]] = {
+        "energy": lambda: energy(audio, cached, stt_s),
+        "silero_600": lambda: silero("silero_600", probs, audio, cached, stt_s, 0.6),
+        "silero_300": lambda: silero("silero_300", probs, audio, cached, stt_s, 0.3),
+        "command": lambda: command_complete(probs, audio, cached, stt_s),
+        "command_retry": lambda: command_complete(
+            probs, audio, cached, stt_s, retry_empty=True, name="command_retry"
+        ),
+    }
+    return [run[m]() for m in methods]
 
 
 # --- results ----------------------------------------------------------------------------------
@@ -258,36 +284,40 @@ class EpScored:
 
 
 def score_endpoints(
-    path: Path,
+    paths: Path | Sequence[Path],
     meta: dict[str, tuple[str, float | None, str | None]],
     clips: dict[str, ClipRecord],
     parser: Callable[[str], Intent] = parse,
 ) -> list[EpScored]:
-    """``meta`` maps mix key -> (clip id, snr, noise category)."""
+    """``meta`` maps mix key -> (clip id, snr, noise category). With several result files, a
+    method in a later file replaces the same method from an earlier one."""
+    merged: dict[tuple[str, str], tuple[dict[str, Any], dict[str, Any]]] = {}
+    for path in [paths] if isinstance(paths, Path) else paths:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                d = json.loads(line)
+                for m in d["methods"]:
+                    merged[(d["mix"], m["method"])] = (d, m)
     out = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        d = json.loads(line)
+    for d, m in merged.values():
         if d["mix"] not in meta:
             continue
         clip_id, snr, cat = meta[d["mix"]]
-        for m in d["methods"]:
-            ready = math.inf if m["t_ready"] is None else m["t_ready"]
-            out.append(
-                EpScored(
-                    mix=d["mix"],
-                    clip_id=clip_id,
-                    snr=snr,
-                    category=cat,
-                    method=m["method"],
-                    response=ready - d["true_end"],
-                    held=m["t_done"] is None,
-                    cut=m["kept"][1] < d["true_end"] - CUT_TOLERANCE_S,
-                    correct=command_correct(clips[clip_id].intent, m["text"], parser),
-                    stt_calls=m["stt_calls"],
-                )
+        ready = math.inf if m["t_ready"] is None else m["t_ready"]
+        out.append(
+            EpScored(
+                mix=d["mix"],
+                clip_id=clip_id,
+                snr=snr,
+                category=cat,
+                method=m["method"],
+                response=ready - d["true_end"],
+                held=m["t_done"] is None,
+                cut=m["kept"][1] < d["true_end"] - CUT_TOLERANCE_S,
+                correct=command_correct(clips[clip_id].intent, m["text"], parser),
+                stt_calls=m["stt_calls"],
             )
+        )
     return out
 
 
@@ -370,6 +400,7 @@ def run_endpoints(
     transcribe: Transcribe,
     stt_s: float,
     progress: Callable[[int, int], None] | None = None,
+    methods: Sequence[str] = METHODS,
 ) -> Path:
     """Run every strategy on each endpointing row not yet in ``path`` (resumable).
     ``render`` turns a row into a :class:`~stride.bench.mix.Mix`."""
@@ -382,7 +413,7 @@ def run_endpoints(
         for i, row in enumerate(todo, 1):
             mix = render(row)
             audio: Audio = mix.audio.astype(np.float32)
-            outcomes = run_all(audio, transcribe, stt_s, silero_probs(audio))
+            outcomes = run_all(audio, transcribe, stt_s, silero_probs(audio), methods)
             f.write(to_json(row_key(row), mix.speech_end, outcomes) + "\n")
             f.flush()
             if progress:

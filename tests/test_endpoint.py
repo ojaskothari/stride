@@ -176,3 +176,54 @@ def test_score_and_summary(tmp_path: Path) -> None:
     text = summary(items, reps=50)
     assert "| `command` | 0.70 |" in text
     assert "held open" in text
+
+
+class by_length:
+    """Hears nothing in short spans (a breath), ``text`` in longer ones."""
+
+    def __init__(self, text: str, min_s: float = 0.6) -> None:
+        self.text, self.min = text, round(min_s * SR)
+
+    def __call__(self, a: Audio) -> str:
+        return self.text if len(a) >= self.min else ""
+
+
+def test_retry_empty_keeps_listening_after_a_breath() -> None:
+    p = probs([(0.1, 0.2), (1.0, 2.0)], 4.0)  # a breath right after the tap, then the command
+    a = silence(4.0)
+    plain = command_complete(p, a, by_length("Stop."), STT)
+    assert plain.text == ""  # gave up before the athlete spoke
+    o = command_complete(p, a, by_length("Stop."), STT, retry_empty=True)
+    assert o.text == "Stop."
+    assert o.kept[1] >= 2.0
+    assert o.stt_calls >= 2
+
+
+def test_score_merges_result_files(tmp_path: Path) -> None:
+    spec = MixSpec("S05_calm_r01", "n1", 0.0, 0, 0.5, 1.5)
+    k = row_key(MixRow(spec, "endpoint", "wind", "dev", ()))
+    a, b = tmp_path / "a.jsonl", tmp_path / "b.jsonl"
+    a.write_text(to_json(k, 1.5, [Outcome("command", 2.1, (0.2, 1.7), "", 2.6, 1)]) + "\n")
+    b.write_text(
+        to_json(k, 1.5, [Outcome("command_retry", 2.1, (0.2, 1.7), "stop", 2.6, 2)]) + "\n"
+    )
+    items = score_endpoints([a, b], {k: (spec.clip_id, 0.0, "wind")}, CLIPS)
+    assert sorted(s.method for s in items) == ["command", "command_retry"]
+
+
+def test_streaming_silero_matches_the_benchmark() -> None:
+    pytest.importorskip("faster_whisper")
+    from stride.audio.silero import SileroStream
+    from stride.bench.endpoint import silero_probs
+
+    rng = np.random.default_rng(3)
+    t = np.arange(round(2.0 * SR)) / SR
+    a = (0.2 * np.sin(2 * np.pi * 180 * t) * (np.sin(2 * np.pi * 3 * t) > 0)).astype(np.float32)
+    a += (0.01 * rng.standard_normal(len(a))).astype(np.float32)
+    batch = silero_probs(a)
+    stream = SileroStream()
+    got: list[float] = []
+    for i in range(0, len(a), 320):  # the app's 20 ms frames
+        got += stream.feed(a[i : i + 320])
+    assert len(got) >= len(batch) - 1
+    assert np.allclose(got, batch[: len(got)], atol=1e-6)

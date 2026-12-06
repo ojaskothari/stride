@@ -284,7 +284,16 @@ def _cmd_bench_endpoint(args: argparse.Namespace) -> int:
         print("stride: no endpointing mixes match", file=sys.stderr)
         return 2
     clips = {c.id: c for c in read_manifest(Path(args.manifest))}
-    path = Path(args.out) / f"{args.stt}.jsonl"
+    from stride.bench.endpoint import METHODS
+
+    methods = tuple(args.methods or METHODS)
+    if bad := set(methods) - set(METHODS):
+        print(f"stride: unknown methods {sorted(bad)}; choose from {METHODS}", file=sys.stderr)
+        return 2
+    every = methods == METHODS[: len(methods)] and len(methods) >= 4
+    path = Path(args.out) / (
+        f"{args.stt}.jsonl" if every else f"{args.stt}__{'+'.join(methods)}.jsonl"
+    )
     if not args.report_only:
         from stride.stt.whisper import WhisperTranscriber
 
@@ -304,11 +313,13 @@ def _cmd_bench_endpoint(args: argparse.Namespace) -> int:
             lambda a: stt.transcribe(a).text,
             args.stt_latency,
             progress,
+            methods,
         )
         print(f"\n  -> {path}")
     meta = {row_key(r): (r.spec.clip_id, r.spec.snr_db, r.category) for r in rows}
     understand = FuzzyParser(KNOWN_PHRASES, args.fuzzy).parse if args.fuzzy else None
-    items = score_endpoints(path, meta, clips, *([understand] if understand else []))
+    files = sorted(Path(args.out).glob(f"{args.stt}*.jsonl"))
+    items = score_endpoints(files, meta, clips, *([understand] if understand else []))
     n = len({s.mix for s in items})
     head = [
         f"# Endpointing: {args.split} split, {args.stt}",
@@ -395,6 +406,7 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     )
     p_ep.add_argument("--fuzzy", type=float, default=0.7, help="fuzzy cutoff (0 = rules only)")
     p_ep.add_argument("--sample", type=float, default=1.0, help="fraction of clips to use")
+    p_ep.add_argument("--methods", nargs="+", help="run only these (results merge on report)")
     p_ep.add_argument("--threads", type=int, default=2)
     p_ep.add_argument("--report-only", action="store_true", help="score saved results only")
     p_ep.add_argument("--out", default=str(RESULTS / "endpoint"))
