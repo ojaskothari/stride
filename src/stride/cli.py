@@ -270,6 +270,67 @@ def _cmd_bench_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_bench_endpoint(args: argparse.Namespace) -> int:
+    from stride.bench.clips import read_manifest
+    from stride.bench.endpoint import run_endpoints, score_endpoints, summary
+    from stride.bench.noise import read_manifest as read_noise
+    from stride.bench.run import row_key, select
+    from stride.bench.specs import read_grid, render_row
+    from stride.intent.fuzzy import FuzzyParser
+    from stride.intent.known import KNOWN_PHRASES
+
+    rows = select(read_grid(Path(args.grid)), args.split, "endpoint", args.sample)
+    if not rows:
+        print("stride: no endpointing mixes match", file=sys.stderr)
+        return 2
+    clips = {c.id: c for c in read_manifest(Path(args.manifest))}
+    path = Path(args.out) / f"{args.stt}.jsonl"
+    if not args.report_only:
+        from stride.stt.whisper import WhisperTranscriber
+
+        noises = {n.id: n for n in read_noise(Path(args.noise))}
+        rec, root = Path(args.recordings), Path(args.noise_root)
+        stt = WhisperTranscriber(args.stt, "int8", True, 5, cpu_threads=args.threads)
+
+        def progress(i: int, n: int) -> None:
+            if i == n or i % 10 == 0:
+                print(f"\r  {i}/{n} mixes   ", end="")
+
+        print(f"endpointing, {args.stt}: {len(rows)} mixes ({args.split})")
+        run_endpoints(
+            rows,
+            path,
+            lambda r: render_row(r, clips, noises, rec, root),
+            lambda a: stt.transcribe(a).text,
+            args.stt_latency,
+            progress,
+        )
+        print(f"\n  -> {path}")
+    meta = {row_key(r): (r.spec.clip_id, r.spec.snr_db, r.category) for r in rows}
+    understand = FuzzyParser(KNOWN_PHRASES, args.fuzzy).parse if args.fuzzy else None
+    items = score_endpoints(path, meta, clips, *([understand] if understand else []))
+    n = len({s.mix for s in items})
+    head = [
+        f"# Endpointing: {args.split} split, {args.stt}",
+        "",
+        f"{n} mixes ({len({s.clip_id for s in items})} clips); noise runs on 1.5 s after speech.",
+        f"Response = true end of speech -> transcript ready, with one transcription = "
+        f"{args.stt_latency:g} s (measured). Command accuracy uses the shipped parser"
+        + (f" (rules + fuzzy {args.fuzzy:g})." if args.fuzzy else " (rules only)."),
+        "Cut off = the recognizer got audio ending before the true end of speech. Held open = "
+        "noise kept it listening past the end of the mix.",
+        "",
+        "",
+    ]
+    text = "\n".join(head) + summary(items) + "\n"
+    out = Path(args.report or REPORTS / f"{args.split}_endpointing.md")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    print(text)
+    print(f"wrote {out}")
+    return 0
+
+
 def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     bench = sub.add_parser("bench", help="noise-study data and benchmark tools")
     bsub = bench.add_subparsers(dest="bench_command", required=True)
@@ -322,6 +383,28 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_run.add_argument("--recordings", default=str(RECORDINGS), help=f"default: {RECORDINGS}")
     p_run.add_argument("--noise-root", default=str(NOISE_ROOT), help=f"default: {NOISE_ROOT}")
     p_run.set_defaults(func=_cmd_bench_run)
+
+    p_ep = bsub.add_parser("endpoint", help="compare endpointing strategies on endpointing mixes")
+    p_ep.add_argument("--split", default="dev")
+    p_ep.add_argument("--stt", default="base.en")
+    p_ep.add_argument(
+        "--stt-latency",
+        type=float,
+        default=0.55,
+        help="seconds one transcription takes on the target laptop (default: 0.55, base.en)",
+    )
+    p_ep.add_argument("--fuzzy", type=float, default=0.7, help="fuzzy cutoff (0 = rules only)")
+    p_ep.add_argument("--sample", type=float, default=1.0, help="fraction of clips to use")
+    p_ep.add_argument("--threads", type=int, default=2)
+    p_ep.add_argument("--report-only", action="store_true", help="score saved results only")
+    p_ep.add_argument("--out", default=str(RESULTS / "endpoint"))
+    p_ep.add_argument("--report", default=None, help="markdown path (default: bench/reports/)")
+    p_ep.add_argument("--grid", default=str(GRID))
+    p_ep.add_argument("--manifest", default=str(CLIP_MANIFEST))
+    p_ep.add_argument("--noise", default=str(NOISE_MANIFEST))
+    p_ep.add_argument("--recordings", default=str(RECORDINGS))
+    p_ep.add_argument("--noise-root", default=str(NOISE_ROOT))
+    p_ep.set_defaults(func=_cmd_bench_endpoint)
     p_rep = bsub.add_parser("report", help="score saved transcripts: tables with intervals")
     p_rep.add_argument("--split", choices=["train", "dev", "test"], default="dev")
     p_rep.add_argument("--baseline", default=BASELINE, help=f"default: {BASELINE}")
