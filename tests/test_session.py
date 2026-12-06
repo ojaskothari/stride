@@ -17,6 +17,8 @@ from stride.workout import Speech
 from stride.workout import phrases as ph
 
 RNG = np.random.default_rng(1)
+# These tests drive the energy endpointer with synthetic levels; Silero has its own tests below.
+ENERGY = replace(Config(), audio=replace(Config().audio, endpointer="energy"))
 
 
 def noise(db: float) -> Audio:
@@ -64,7 +66,7 @@ def log(tmp_path: Path) -> SessionLog:
 
 def test_tap_speak_reply_and_latency_log(log: SessionLog) -> None:
     spk, clk = FakeSpeaker(), Clock()
-    s = Session(Config(), spk, log)
+    s = Session(ENERGY, spk, log)
     clk.frames(s, 1.0, -60)  # idle: floor learned
     assert s.floor_db == pytest.approx(-60, abs=1)
 
@@ -109,7 +111,7 @@ def test_tap_speak_reply_and_latency_log(log: SessionLog) -> None:
 
 def test_second_tap_ends_utterance_without_silence_wait() -> None:
     spk, clk = FakeSpeaker(), Clock()
-    s = Session(Config(), spk)
+    s = Session(ENERGY, spk)
     clk.frames(s, 1.0, -60)
     s.tap(clk.t)
     clk.frames(s, 0.6, -30)
@@ -122,7 +124,7 @@ def test_second_tap_ends_utterance_without_silence_wait() -> None:
 
 def test_tap_with_no_speech_says_didnt_catch_that() -> None:
     spk, clk = FakeSpeaker(), Clock()
-    s = Session(Config(), spk)
+    s = Session(ENERGY, spk)
     clk.frames(s, 1.0, -60)
     s.tap(clk.t)
     u = clk.frames(s, 4.0, -60)
@@ -135,7 +137,7 @@ def test_tap_with_no_speech_says_didnt_catch_that() -> None:
 
 def test_preroll_catches_speech_that_started_before_the_tap() -> None:
     spk, clk = FakeSpeaker(), Clock()
-    s = Session(Config(), spk)
+    s = Session(ENERGY, spk)
     clk.frames(s, 1.0, -60)
     clk.frames(s, 0.2, -30)  # user starts talking a beat before tapping
     s.tap(clk.t)
@@ -147,7 +149,7 @@ def test_preroll_catches_speech_that_started_before_the_tap() -> None:
 
 def test_floor_is_not_updated_by_the_users_speech() -> None:
     spk, clk = FakeSpeaker(), Clock()
-    s = Session(Config(), spk)
+    s = Session(ENERGY, spk)
     clk.frames(s, 2.0, -60)
     s.tap(clk.t)
     clk.frames(s, 3.0, -25)
@@ -157,7 +159,7 @@ def test_floor_is_not_updated_by_the_users_speech() -> None:
 
 def test_cues_flow_to_speaker_and_log(log: SessionLog) -> None:
     spk = FakeSpeaker()
-    s = Session(Config(), spk, log)
+    s = Session(ENERGY, spk, log)
     s.coach.timer.start(0.0, 90)
     (cue,) = s.tick(30.0)
     assert spk.said == [cue]
@@ -171,7 +173,7 @@ def test_cues_flow_to_speaker_and_log(log: SessionLog) -> None:
 
 def test_flush_writes_records_whose_reply_never_played(log: SessionLog) -> None:
     spk, clk = FakeSpeaker(), Clock()
-    s = Session(Config(), spk, log)
+    s = Session(ENERGY, spk, log)
     clk.frames(s, 1.0, -60)
     s.tap(clk.t)
     clk.frames(s, 0.5, -30)
@@ -187,7 +189,7 @@ def test_flush_writes_records_whose_reply_never_played(log: SessionLog) -> None:
 def test_save_audio_writes_wav_next_to_log(tmp_path: Path) -> None:
     log = SessionLog(tmp_path, None, save_audio=True, now=datetime(2026, 11, 21, 7, 30))
     spk, clk = FakeSpeaker(), Clock()
-    s = Session(Config(), spk, log)
+    s = Session(ENERGY, spk, log)
     clk.frames(s, 1.0, -60)
     s.tap(clk.t)
     clk.frames(s, 0.5, -30)
@@ -209,7 +211,7 @@ def test_env_tag_is_sanitized_in_filename(tmp_path: Path) -> None:
 
 def test_done_split_ends_at_the_tap_and_is_logged(log: SessionLog) -> None:
     spk, clk = FakeSpeaker(), Clock()
-    s = Session(Config(), spk, log)
+    s = Session(ENERGY, spk, log)
     clk.frames(s, 1.0, -60)
     s.coach.handle(Intent(IntentKind.GO), clk.t)
     for _ in range(round(4.2 / 0.05)):  # a little past Go: float steps drift
@@ -244,7 +246,7 @@ def _say(s: Session, clk: Clock, text: str) -> IntentKind:
 
 def test_fuzzy_fallback_recovers_near_miss_and_is_logged(log: SessionLog) -> None:
     spk, clk = FakeSpeaker(), Clock()
-    s = Session(Config(), spk, log)
+    s = Session(ENERGY, spk, log)
     assert _say(s, clk, "Summery.") is IntentKind.SUMMARY  # rules alone: unknown
     assert _say(s, clk, "stop") is IntentKind.STOP
     s.flush()
@@ -255,6 +257,59 @@ def test_fuzzy_fallback_recovers_near_miss_and_is_logged(log: SessionLog) -> Non
 
 
 def test_fuzzy_cutoff_zero_turns_it_off() -> None:
-    cfg = replace(Config(), intent=IntentConfig(fuzzy_cutoff=0.0))
+    cfg = replace(ENERGY, intent=IntentConfig(fuzzy_cutoff=0.0))
     s, clk = Session(cfg, FakeSpeaker()), Clock()
     assert _say(s, clk, "Summery.") is IntentKind.UNKNOWN
+
+
+class LoudnessVad:
+    """Stands in for Silero: a 32 ms window is speech if it's louder than -40 dBFS."""
+
+    def __init__(self) -> None:
+        self.buf = np.zeros(0, dtype=np.float32)
+
+    def __call__(self, frame: Audio) -> list[float]:
+        self.buf = np.concatenate([self.buf, frame])
+        out = []
+        while len(self.buf) >= 512:
+            w, self.buf = self.buf[:512], self.buf[512:]
+            out.append(0.9 if 20 * np.log10(np.sqrt(np.mean(w**2)) + 1e-12) > -40 else 0.05)
+        return out
+
+
+def test_silero_endpointer_and_early_snapshot(log: SessionLog) -> None:
+    spk, clk = FakeSpeaker(), Clock()
+    s = Session(Config(), spk, log, vad=LoudnessVad)
+    clk.frames(s, 1.0, -60)
+    s.tap(clk.t)
+    assert s.take_early() is None
+    clk.frames(s, 0.8, -20)  # speech
+    t_end = clk.t
+    u = None
+    snap = None
+    while u is None:  # quiet until the segmenter ends the utterance
+        clk.t += FRAME_S
+        u = s.on_frame(noise(-60), clk.t)
+        snap = snap or s.take_early()
+    assert snap is not None
+    assert 0.2 <= snap.t - t_end < 0.3  # taken after a 200 ms pause
+    assert u.reason is EndReason.SILENCE
+    assert u.t_speech_end is not None
+    assert u.t_speech_end <= snap.t  # nothing said after it: the early transcript stands
+    assert 0.6 <= clk.t - t_end < 0.7
+    h = s.heard(u, Transcript("stop", 0.2), clk.t, early=True)
+    assert h.intent.kind is IntentKind.STOP
+    s.flush()
+    log.close()
+    (rec,) = [r for r in read_log(log.path) if r["type"] == "utterance"]
+    assert rec["early_stt"] is True
+
+
+def test_early_stt_off_gives_no_snapshot() -> None:
+    cfg = replace(Config(), audio=replace(Config().audio, early_stt=False))
+    s, clk = Session(cfg, FakeSpeaker(), vad=LoudnessVad), Clock()
+    clk.frames(s, 1.0, -60)
+    s.tap(clk.t)
+    clk.frames(s, 0.5, -20)
+    clk.frames(s, 0.3, -60)
+    assert s.take_early() is None

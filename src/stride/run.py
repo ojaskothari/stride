@@ -67,6 +67,10 @@ def run(cfg: Config, env: str | None) -> int:
     t0 = time.perf_counter()
     stt = WhisperTranscriber(cfg.stt.model, cfg.stt.compute_type, cfg.stt.vocab_prompt)
     print(f"  {stt.name} ready in {time.perf_counter() - t0:.1f}s")
+    if cfg.audio.endpointer == "silero":
+        from stride.audio.silero import SileroStream
+
+        SileroStream().feed(np.zeros(512, dtype=np.float32))  # load the model before the first tap
 
     mic = Mic()
     mic.start()
@@ -108,21 +112,36 @@ def run(cfg: Config, env: str | None) -> int:
     from stride.trigger.keyboard import Keyboard
 
     pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="stride-stt")
-    jobs: list[tuple[Utterance, Future[Transcript]]] = []
+    jobs: list[tuple[Utterance, Future[Transcript], bool]] = []
+    # A transcription started at a pause: (pause time, result). One at a time, as STT is serial.
+    early: tuple[float, Future[Transcript]] | None = None
     utterances = 0
 
     def submit(u: Utterance) -> None:
+        nonlocal early
+        e, early = early, None
         if len(u.audio) == 0:
             _show(session, u, None)
             return
-        jobs.append((u, pool.submit(stt.transcribe, u.audio)))
+        if e is not None and u.t_speech_end is not None and u.t_speech_end <= e[0]:
+            jobs.append((u, e[1], True))  # nothing said since the pause: its transcript stands
+            return
+        jobs.append((u, pool.submit(stt.transcribe, u.audio), False))
+
+    def on_frame(frame: Audio, t: float) -> None:
+        nonlocal early
+        u = session.on_frame(frame, t)
+        snap = session.take_early()
+        if snap is not None and (early is None or early[1].done()):
+            early = (snap.t, pool.submit(stt.transcribe, snap.audio))
+        if u is not None:
+            submit(u)
 
     try:
         with Keyboard() as kb:
             while True:
                 for frame, t in mic.read(TICK_S):
-                    if (u := session.on_frame(frame, t)) is not None:
-                        submit(u)
+                    on_frame(frame, t)
                 key = kb.poll()
                 if key == "q":
                     break
@@ -131,10 +150,10 @@ def run(cfg: Config, env: str | None) -> int:
                         submit(u)
                     elif session.listening:
                         print("  ● listening…", flush=True)
-                for u, fut in [j for j in jobs if j[1].done()]:
-                    jobs.remove((u, fut))
+                for job in [j for j in jobs if j[1].done()]:
+                    jobs.remove(job)
                     utterances += 1
-                    _show(session, u, fut.result())
+                    _show(session, job[0], job[1].result(), early=job[2])
                 for cue in session.tick(time.monotonic()):
                     print(f"  stride: {cue.text}", flush=True)
                 if isinstance(player, AudioPlayer):
@@ -153,11 +172,12 @@ def run(cfg: Config, env: str | None) -> int:
     return 0
 
 
-def _show(session: Session, u: Utterance, t: Transcript | None) -> None:
-    h = session.heard(u, t, time.monotonic())
+def _show(session: Session, u: Utterance, t: Transcript | None, early: bool = False) -> None:
+    h = session.heard(u, t, time.monotonic(), early)
     said = f'"{h.transcript}"' if h.transcript else "(no speech)"
     slot = f" {h.intent.seconds}s" if h.intent.seconds is not None else ""
     stt_ms = f" · stt {t.seconds * 1000:.0f} ms" if t else ""
+    stt_ms += " (early)" if early else ""
     hang = f" · wait {u.hangover_s * 1000:.0f} ms" if u.hangover_s is not None else ""
     print(f"  you: {said} → {h.intent.kind.value}{slot}{stt_ms}{hang}", flush=True)
     if u.floor_db <= SILENCE_DB:

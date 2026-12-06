@@ -52,10 +52,16 @@ class EnhanceConfig:
     backend: str = "none"
 
 
+ENDPOINTERS = ("silero", "energy")
+
+
 @dataclass(frozen=True)
 class AudioConfig:
     sample_rate: int = 16_000
-    vad_db_above_floor: float = 10.0
+    endpointer: str = "silero"  # what decides you've stopped talking (M4 study)
+    early_stt: bool = True  # start transcribing at a short pause, keep it if you don't go on
+    early_stt_after_ms: int = 200
+    vad_db_above_floor: float = 10.0  # energy endpointer only
     silence_end_ms: int = 600
     max_utterance_s: float = 15.0
 
@@ -183,5 +189,9 @@ def _validate(cfg: Config) -> None:
     if a.sample_rate != 16_000:
         # Whisper expects 16 kHz; resampling belongs in capture, not in config.
         raise ConfigError("audio.sample_rate must be 16000")
+    if a.endpointer not in ENDPOINTERS:
+        raise ConfigError(f"audio.endpointer must be one of {ENDPOINTERS}")
     if a.silence_end_ms <= 0 or a.max_utterance_s <= 0 or a.vad_db_above_floor <= 0:
         raise ConfigError("audio thresholds must be positive")
+    if not 0 < a.early_stt_after_ms < a.silence_end_ms:
+        raise ConfigError("audio.early_stt_after_ms must be between 0 and silence_end_ms")

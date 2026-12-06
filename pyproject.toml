@@ -68,6 +68,7 @@ module = [
   "faster_whisper",
   "faster_whisper.*",
   "soxr",
+  "onnxruntime",
   "whisper_normalizer",
   "whisper_normalizer.*",
   "matplotlib",

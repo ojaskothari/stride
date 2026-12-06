@@ -24,7 +24,10 @@ backend = "none"                # none | rnnoise | deepfilternet; none won the M
 
 [audio]
 sample_rate = 16000
-vad_db_above_floor = 10.0       # speech gate, relative to the calibrated noise floor
+endpointer = "silero"           # silero | energy: what decides you've stopped talking (M4 study)
+early_stt = true                # transcribe at a short pause; keep it if you don't go on
+early_stt_after_ms = 200        # pause length that starts the early transcription
+vad_db_above_floor = 10.0       # energy endpointer only: gate above the calibrated noise floor
 silence_end_ms = 600            # trailing silence that ends an utterance
 max_utterance_s = 15.0          # safety net only: noise can't hold the mic open forever
 

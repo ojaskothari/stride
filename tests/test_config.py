@@ -69,6 +69,8 @@ def test_custom_cue_schedule() -> None:
         ({"stt": {"model": ""}}, "stt.model"),
         ({"audio": {"sample_rate": 44100}}, "16000"),
         ({"audio": {"silence_end_ms": -1}}, "positive"),
+        ({"audio": {"endpointer": "webrtc"}}, "audio.endpointer"),
+        ({"audio": {"early_stt_after_ms": 600}}, "early_stt_after_ms"),
     ],
 )
 def test_invalid_config_rejected(raw: dict[str, object], message: str) -> None:
