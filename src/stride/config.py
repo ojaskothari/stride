@@ -43,14 +43,25 @@ class SttConfig:
 
 
 @dataclass(frozen=True)
+class IntentConfig:
+    fuzzy_cutoff: float = 0.7  # 0 turns the fuzzy fallback off
+
+
+@dataclass(frozen=True)
 class EnhanceConfig:
     backend: str = "none"
+
+
+ENDPOINTERS = ("silero", "energy")
 
 
 @dataclass(frozen=True)
 class AudioConfig:
     sample_rate: int = 16_000
-    vad_db_above_floor: float = 10.0
+    endpointer: str = "silero"  # what decides you've stopped talking (M4 study)
+    early_stt: bool = True  # start transcribing at a short pause, keep it if you don't go on
+    early_stt_after_ms: int = 200
+    vad_db_above_floor: float = 10.0  # energy endpointer only
     silence_end_ms: int = 600
     max_utterance_s: float = 15.0
 
@@ -72,6 +83,7 @@ class Config:
     rest: RestConfig = field(default_factory=RestConfig)
     cues: CueConfig = field(default_factory=CueConfig)
     stt: SttConfig = field(default_factory=SttConfig)
+    intent: IntentConfig = field(default_factory=IntentConfig)
     enhance: EnhanceConfig = field(default_factory=EnhanceConfig)
     audio: AudioConfig = field(default_factory=AudioConfig)
     tts: TtsConfig = field(default_factory=TtsConfig)
@@ -166,6 +178,8 @@ def _validate(cfg: Config) -> None:
 
     if not cfg.stt.model:
         raise ConfigError("stt.model must not be empty")
+    if not 0.0 <= cfg.intent.fuzzy_cutoff <= 1.0:
+        raise ConfigError("intent.fuzzy_cutoff must be between 0 (off) and 1")
     if cfg.enhance.backend not in ENHANCERS:
         raise ConfigError(f"enhance.backend must be one of {ENHANCERS}")
     if cfg.tts.backend not in TTS_BACKENDS:
@@ -175,5 +189,9 @@ def _validate(cfg: Config) -> None:
     if a.sample_rate != 16_000:
         # Whisper expects 16 kHz; resampling belongs in capture, not in config.
         raise ConfigError("audio.sample_rate must be 16000")
+    if a.endpointer not in ENDPOINTERS:
+        raise ConfigError(f"audio.endpointer must be one of {ENDPOINTERS}")
     if a.silence_end_ms <= 0 or a.max_utterance_s <= 0 or a.vad_db_above_floor <= 0:
         raise ConfigError("audio thresholds must be positive")
+    if not 0 < a.early_stt_after_ms < a.silence_end_ms:
+        raise ConfigError("audio.early_stt_after_ms must be between 0 and silence_end_ms")

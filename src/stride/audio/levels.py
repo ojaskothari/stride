@@ -7,6 +7,7 @@ background the 10th. Measured only, never used to change the audio (see docs/dec
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -34,13 +35,13 @@ def _db(x: float) -> float:
     return float(10 * np.log10(x + 1e-12))
 
 
-def to_int16(x: npt.NDArray[np.floating]) -> npt.NDArray[np.int16]:
+def to_int16(x: npt.NDArray[np.floating[Any]]) -> npt.NDArray[np.int16]:
     """Float audio in [-1, 1] as the int16 a WAV would hold (what clipping is measured on)."""
     out: npt.NDArray[np.int16] = np.round(np.clip(x, -1.0, 1.0) * 32767).astype(np.int16)
     return out
 
 
-def measure(x: npt.NDArray[np.floating], raw: npt.NDArray[np.int16], sr: int) -> Levels:
+def measure(x: npt.NDArray[np.floating[Any]], raw: npt.NDArray[np.int16], sr: int) -> Levels:
     n = int(FRAME_SECONDS * sr)
     if n == 0 or len(x) < n:
         raise ValueError("audio shorter than one 20 ms frame")

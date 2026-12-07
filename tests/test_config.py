@@ -61,12 +61,16 @@ def test_custom_cue_schedule() -> None:
         ({"cues": {"marks": [10.5]}}, "list of integers"),
         ({"cues": {"marks": [60, 30], "min_rest": {"120": 180}}}, "not in cues.marks"),
         ({"cues": {"min_rest": {"two": 180}}}, "whole seconds"),
+        ({"intent": {"fuzzy_cutoff": 1.5}}, "fuzzy_cutoff"),
+        ({"intent": {"fuzzy_cutoff": -0.1}}, "fuzzy_cutoff"),
         ({"enhance": {"backend": "krisp"}}, "enhance.backend"),
         ({"tts": {"backend": "elevenlabs"}}, "tts.backend"),
         ({"tts": {"backend": "pyttsx3"}}, "tts.backend"),  # removed: same startup cost as say
         ({"stt": {"model": ""}}, "stt.model"),
         ({"audio": {"sample_rate": 44100}}, "16000"),
         ({"audio": {"silence_end_ms": -1}}, "positive"),
+        ({"audio": {"endpointer": "webrtc"}}, "audio.endpointer"),
+        ({"audio": {"early_stt_after_ms": 600}}, "early_stt_after_ms"),
     ],
 )
 def test_invalid_config_rejected(raw: dict[str, object], message: str) -> None:

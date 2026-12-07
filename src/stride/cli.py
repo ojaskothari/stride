@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, replace
 from pathlib import Path
 
@@ -22,6 +22,9 @@ NOISE_SOURCES = Path("bench/noise_sources.toml")
 NOISE_ROOT = Path("bench/data/noise")
 NOISE_MANIFEST = Path("bench/data/manifests/noise.jsonl")
 GRID = Path("bench/data/manifests/mixes.jsonl")
+RESULTS = Path("bench/data/results")
+REPORTS = Path("bench/reports")
+BASELINE = "base.en__none__prompt__beam5"  # what the app shipped with before M4
 
 
 def _resolve_config_path(arg: str | None) -> Path | None:
@@ -47,7 +50,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return 2
     if args.save_audio:
         cfg = replace(cfg, log=replace(cfg.log, save_audio=True))
-    return run(cfg, args.env)
+    return run(cfg, args.env, guided=args.guided)
 
 
 def _cmd_bench_import(args: argparse.Namespace) -> int:
@@ -178,6 +181,250 @@ def _cmd_bench_listen(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_bench_run(args: argparse.Namespace) -> int:
+    from stride.bench.run import RunConfig, run, select
+    from stride.bench.specs import read_grid
+
+    rows = select(read_grid(Path(args.grid)), args.split, args.task, args.sample)
+    if not rows:
+        print("stride: no mixes match", file=sys.stderr)
+        return 2
+
+    def progress(i: int, n: int, elapsed: float) -> None:
+        if i == n or i % 25 == 0:
+            eta = elapsed / i * (n - i)
+            print(
+                f"\r  {i}/{n} mixes · {elapsed / 60:.0f} min · ~{eta / 60:.0f} min left   ", end=""
+            )
+
+    for stt in args.stt:
+        for enh in args.enhance:
+            cfg = RunConfig(stt, enh, prompt=not args.no_prompt)
+            print(
+                f"{cfg.key}: {len(rows)} mixes ({args.split or 'all'}, {args.task or 'all tasks'})"
+            )
+            path = run(
+                cfg,
+                rows,
+                Path(args.out),
+                clips=Path(args.manifest),
+                noise=Path(args.noise),
+                recordings=Path(args.recordings),
+                noise_root=Path(args.noise_root),
+                workers=args.workers,
+                threads=args.threads,
+                progress=progress,
+            )
+            print(f"\n  -> {path}")
+    return 0
+
+
+def _cmd_bench_report(args: argparse.Namespace) -> int:
+    from stride.bench.clips import read_manifest
+    from stride.bench.report import report, score
+    from stride.bench.run import select
+    from stride.bench.specs import read_grid
+
+    rows = select(read_grid(Path(args.grid)), args.split, "asr")
+    clips = {c.id: c for c in read_manifest(Path(args.manifest))}
+    fuzzy = None
+    if args.fuzzy:
+        from stride.bench.phrases import PhraseGroup, load_phrases
+        from stride.intent.fuzzy import FuzzyParser
+
+        _, phrases = load_phrases(Path(args.phrases))
+        known = [(p.text, p.label) for p in phrases if p.group is PhraseGroup.CORE and p.text]
+        fuzzy = FuzzyParser(known, cutoff=args.fuzzy)
+    configs = {}
+    for p in sorted(Path(args.results).glob("*.jsonl")):
+        if p.name.endswith(".meta.jsonl"):
+            continue
+        scored = score(p, rows, clips)
+        if scored:
+            configs[p.stem] = scored
+            if fuzzy is not None:
+                configs[f"{p.stem}__fuzzy{args.fuzzy:g}"] = score(p, rows, clips, fuzzy.parse)
+    if not configs:
+        print(f"stride: no {args.split} results in {args.results}", file=sys.stderr)
+        return 2
+    in_split = {r.spec.clip_id for r in rows}
+    text = report(configs, args.baseline, [clips[c] for c in sorted(in_split)], args.split)
+    out = Path(args.out or REPORTS / f"{args.split}.md")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    from importlib.util import find_spec
+
+    from stride.bench.charts import accuracy_vs_snr, keys_in
+
+    if find_spec("matplotlib") is None:
+        print("(charts skipped: install the [bench] extra for matplotlib)", file=sys.stderr)
+    elif keys_in(configs):
+        png = accuracy_vs_snr(
+            configs,
+            out.with_name(f"{out.stem}_accuracy_vs_snr.png"),
+            f"Command accuracy vs noise level ({args.split} split)",
+        )
+        text = text.replace("\n## Overall", f"\n![accuracy vs SNR]({png.name})\n\n## Overall", 1)
+    out.write_text(text, encoding="utf-8")
+    print(text)
+    print(f"wrote {out}")
+    return 0
+
+
+def _cmd_bench_figures(args: argparse.Namespace) -> int:
+    """The README's three charts, rebuilt from saved results (no models run)."""
+    from stride.bench.charts import effects, endpoint_bars, noise_curve
+    from stride.bench.clips import read_manifest
+    from stride.bench.endpoint import EpScored, score_endpoints
+    from stride.bench.report import Scored, paired_vs, score
+    from stride.bench.run import row_key, select
+    from stride.bench.score import Estimate, bootstrap
+    from stride.bench.specs import read_grid
+    from stride.intent import Intent
+    from stride.intent.fuzzy import FuzzyParser
+    from stride.intent.known import KNOWN_PHRASES
+
+    clips = {c.id: c for c in read_manifest(Path(args.manifest))}
+    grid = read_grid(Path(args.grid))
+    rows = select(grid, args.split, "asr")
+    fuzzy = FuzzyParser(KNOWN_PHRASES, cutoff=args.fuzzy).parse
+    res = Path(args.results)
+
+    def core(name: str, parser: Callable[[str], Intent] | None = None) -> list[Scored]:
+        path = res / f"{name}__beam5.jsonl"
+        if not path.exists():
+            raise SystemExit(f"stride: missing {path}; run `stride bench run` first")
+        items = score(path, rows, clips, *([parser] if parser else []))
+        return [s for s in items if s.group == "core"]
+
+    base = core("base.en__none__prompt")
+    shipped = core("base.en__none__prompt", fuzzy)
+    out = Path(args.out)
+    noise_curve(
+        [
+            ("stride (base.en + vocabulary prompt + fuzzy match)", shipped),
+            ("Whisper base.en on its own", core("base.en__none__noprompt")),
+        ],
+        out / f"{args.split}_headline.png",
+        "How often stride understands a command, as noise gets louder",
+    )
+
+    def diff(a: list[Scored], b: list[Scored]) -> Estimate:
+        e = paired_vs(a, b)
+        if e is None:
+            raise SystemExit("stride: no shared mixes to compare")
+        return e
+
+    effects(
+        [
+            ("vocabulary prompt", diff(core("base.en__none__noprompt"), base)),
+            ("fuzzy match", diff(base, shipped)),
+            ("small.en model (too slow to ship)", diff(base, core("small.en__none__prompt"))),
+            ("tiny.en model", diff(base, core("tiny.en__none__prompt"))),
+            ("RNNoise suppression", diff(base, core("base.en__rnnoise__prompt"))),
+            ("DeepFilterNet suppression", diff(base, core("base.en__deepfilternet__prompt"))),
+        ],
+        out / f"{args.split}_effects.png",
+        "What each choice is worth",
+    )
+
+    ep_rows = select(grid, args.split, "endpoint")
+    meta = {row_key(r): (r.spec.clip_id, r.spec.snr_db, r.category) for r in ep_rows}
+    ep = score_endpoints(sorted((res / "endpoint").glob("base.en*.jsonl")), meta, clips, fuzzy)
+    by_method = {m: [s for s in ep if s.method == m] for m in ("energy", "command")}
+    if not all(by_method.values()):
+        raise SystemExit("stride: missing endpointing results; run `stride bench endpoint` first")
+
+    def est(items: list[EpScored], ok: Callable[[EpScored], bool]) -> Estimate:
+        return bootstrap([float(ok(s)) for s in items], [s.clip_id for s in items])
+
+    endpoint_bars(
+        [
+            (measure, est(by_method["energy"], ok), est(by_method["command"], ok))
+            for measure, ok in (
+                ("answered within 1 s", lambda s: s.response <= 1.0),
+                ("commands understood", lambda s: s.correct),
+            )
+        ],
+        out / f"{args.split}_endpointing.png",
+        "Deciding when you've stopped talking, in noise",
+    )
+    for name in ("headline", "effects", "endpointing"):
+        print(f"wrote {out / f'{args.split}_{name}.png'}")
+    return 0
+
+
+def _cmd_bench_endpoint(args: argparse.Namespace) -> int:
+    from stride.bench.clips import read_manifest
+    from stride.bench.endpoint import run_endpoints, score_endpoints, summary
+    from stride.bench.noise import read_manifest as read_noise
+    from stride.bench.run import row_key, select
+    from stride.bench.specs import read_grid, render_row
+    from stride.intent.fuzzy import FuzzyParser
+    from stride.intent.known import KNOWN_PHRASES
+
+    rows = select(read_grid(Path(args.grid)), args.split, "endpoint", args.sample)
+    if not rows:
+        print("stride: no endpointing mixes match", file=sys.stderr)
+        return 2
+    clips = {c.id: c for c in read_manifest(Path(args.manifest))}
+    from stride.bench.endpoint import METHODS
+
+    methods = tuple(args.methods or METHODS)
+    if bad := set(methods) - set(METHODS):
+        print(f"stride: unknown methods {sorted(bad)}; choose from {METHODS}", file=sys.stderr)
+        return 2
+    every = methods == METHODS[: len(methods)] and len(methods) >= 4
+    path = Path(args.out) / (
+        f"{args.stt}.jsonl" if every else f"{args.stt}__{'+'.join(methods)}.jsonl"
+    )
+    if not args.report_only:
+        from stride.stt.whisper import WhisperTranscriber
+
+        noises = {n.id: n for n in read_noise(Path(args.noise))}
+        rec, root = Path(args.recordings), Path(args.noise_root)
+        stt = WhisperTranscriber(args.stt, "int8", True, 5, cpu_threads=args.threads)
+
+        def progress(i: int, n: int) -> None:
+            if i == n or i % 10 == 0:
+                print(f"\r  {i}/{n} mixes   ", end="")
+
+        print(f"endpointing, {args.stt}: {len(rows)} mixes ({args.split})")
+        run_endpoints(
+            rows,
+            path,
+            lambda r: render_row(r, clips, noises, rec, root),
+            lambda a: stt.transcribe(a).text,
+            args.stt_latency,
+            progress,
+            methods,
+        )
+        print(f"\n  -> {path}")
+    meta = {row_key(r): (r.spec.clip_id, r.spec.snr_db, r.category) for r in rows}
+    understand = FuzzyParser(KNOWN_PHRASES, args.fuzzy).parse if args.fuzzy else None
+    files = sorted(Path(args.out).glob(f"{args.stt}*.jsonl"))
+    items = score_endpoints(files, meta, clips, *([understand] if understand else []))
+    n = len({s.mix for s in items})
+    head = [
+        f"# Endpointing: {args.split} split, {args.stt}",
+        "",
+        f"{n} mixes ({len({s.clip_id for s in items})} clips); noise runs on 1.5 s after speech.",
+        f"Response = true end of speech -> transcript ready, with one transcription = "
+        f"{args.stt_latency:g} s (measured). Command accuracy uses the shipped parser"
+        + (f" (rules + fuzzy {args.fuzzy:g})." if args.fuzzy else " (rules only)."),
+        "Cut off = the recognizer got audio ending before the true end of speech. Held open = "
+        "noise kept it listening past the end of the mix.",
+        "",
+        "",
+    ]
+    text = "\n".join(head) + summary(items) + "\n"
+    out = Path(args.report or REPORTS / f"{args.split}_endpointing.md")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    print(text)
+    print(f"wrote {out}")
+    return 0
+
+
 def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     bench = sub.add_parser("bench", help="noise-study data and benchmark tools")
     bsub = bench.add_subparsers(dest="bench_command", required=True)
@@ -212,6 +459,70 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_lis.add_argument("--recordings", default=str(RECORDINGS), help=f"default: {RECORDINGS}")
     p_lis.add_argument("--noise-root", default=str(NOISE_ROOT), help=f"default: {NOISE_ROOT}")
     p_lis.set_defaults(func=_cmd_bench_listen)
+    p_run = bsub.add_parser("run", help="transcribe mixes with each model x enhancer (resumable)")
+    p_run.add_argument("--stt", nargs="+", default=["base.en"], help="faster-whisper models")
+    p_run.add_argument(
+        "--enhance", nargs="+", default=["none"], help="none / rnnoise / deepfilternet"
+    )
+    p_run.add_argument("--no-prompt", action="store_true", help="no vocabulary prompt (baseline)")
+    p_run.add_argument("--split", choices=["train", "dev", "test"], default="dev")
+    p_run.add_argument("--task", choices=["asr", "endpoint"], default="asr")
+    p_run.add_argument("--sample", type=float, default=1.0, help="fraction of clips (stable)")
+    p_run.add_argument("--workers", type=int, default=4)
+    p_run.add_argument("--threads", type=int, default=2, help="CPU threads per worker")
+    p_run.add_argument("--out", default=str(RESULTS), help=f"default: {RESULTS}")
+    p_run.add_argument("--grid", default=str(GRID), help=f"default: {GRID}")
+    p_run.add_argument("--manifest", default=str(CLIP_MANIFEST), help=f"default: {CLIP_MANIFEST}")
+    p_run.add_argument("--noise", default=str(NOISE_MANIFEST), help=f"default: {NOISE_MANIFEST}")
+    p_run.add_argument("--recordings", default=str(RECORDINGS), help=f"default: {RECORDINGS}")
+    p_run.add_argument("--noise-root", default=str(NOISE_ROOT), help=f"default: {NOISE_ROOT}")
+    p_run.set_defaults(func=_cmd_bench_run)
+
+    p_ep = bsub.add_parser("endpoint", help="compare endpointing strategies on endpointing mixes")
+    p_ep.add_argument("--split", default="dev")
+    p_ep.add_argument("--stt", default="base.en")
+    p_ep.add_argument(
+        "--stt-latency",
+        type=float,
+        default=0.55,
+        help="seconds one transcription takes on the target laptop (default: 0.55, base.en)",
+    )
+    p_ep.add_argument("--fuzzy", type=float, default=0.7, help="fuzzy cutoff (0 = rules only)")
+    p_ep.add_argument("--sample", type=float, default=1.0, help="fraction of clips to use")
+    p_ep.add_argument("--methods", nargs="+", help="run only these (results merge on report)")
+    p_ep.add_argument("--threads", type=int, default=2)
+    p_ep.add_argument("--report-only", action="store_true", help="score saved results only")
+    p_ep.add_argument("--out", default=str(RESULTS / "endpoint"))
+    p_ep.add_argument("--report", default=None, help="markdown path (default: bench/reports/)")
+    p_ep.add_argument("--grid", default=str(GRID))
+    p_ep.add_argument("--manifest", default=str(CLIP_MANIFEST))
+    p_ep.add_argument("--noise", default=str(NOISE_MANIFEST))
+    p_ep.add_argument("--recordings", default=str(RECORDINGS))
+    p_ep.add_argument("--noise-root", default=str(NOISE_ROOT))
+    p_ep.set_defaults(func=_cmd_bench_endpoint)
+    p_rep = bsub.add_parser("report", help="score saved transcripts: tables with intervals")
+    p_rep.add_argument("--split", choices=["train", "dev", "test"], default="dev")
+    p_rep.add_argument("--baseline", default=BASELINE, help=f"default: {BASELINE}")
+    p_rep.add_argument("--results", default=str(RESULTS), help=f"default: {RESULTS}")
+    p_rep.add_argument("--out", help=f"default: {REPORTS}/<split>.md")
+    p_rep.add_argument(
+        "--fuzzy",
+        type=float,
+        metavar="CUTOFF",
+        help="also score with the fuzzy fallback at this similarity cutoff (e.g. 0.8)",
+    )
+    p_rep.add_argument("--phrases", default=str(PHRASES), help=f"default: {PHRASES}")
+    p_rep.add_argument("--grid", default=str(GRID), help=f"default: {GRID}")
+    p_rep.add_argument("--manifest", default=str(CLIP_MANIFEST), help=f"default: {CLIP_MANIFEST}")
+    p_rep.set_defaults(func=_cmd_bench_report)
+    p_fig = bsub.add_parser("figures", help="the README charts, from saved results")
+    p_fig.add_argument("--split", choices=["dev", "test"], default="test")
+    p_fig.add_argument("--fuzzy", type=float, default=0.7)
+    p_fig.add_argument("--results", default=str(RESULTS))
+    p_fig.add_argument("--out", default=str(REPORTS))
+    p_fig.add_argument("--grid", default=str(GRID))
+    p_fig.add_argument("--manifest", default=str(CLIP_MANIFEST))
+    p_fig.set_defaults(func=_cmd_bench_figures)
     noise = bsub.add_parser("noise", help="public noise set: fetch and build")
     nsub = noise.add_subparsers(dest="noise_command", required=True)
     for name, func, text in (
@@ -244,6 +555,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--save-audio",
         action="store_true",
         help="also save each utterance as a WAV next to the log (overrides log.save_audio)",
+    )
+    p_run.add_argument(
+        "--guided",
+        action="store_true",
+        help="scripted live test: prompts 10 commands, then scores them",
     )
     p_run.set_defaults(func=_cmd_run)
     _add_bench(sub)

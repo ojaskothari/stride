@@ -12,16 +12,22 @@ marks = [120, 60, 30, 10, 5, 4, 3, 2, 1]   # seconds remaining when a cue is spo
 120 = 180                       # "2 minutes left" only for rests of 3:00 or more
 
 [stt]
-model = "base.en"               # provisional: the M4 noise study picks the shipped default
+model = "base.en"               # chosen by the M4 noise study (docs/decisions.md)
 compute_type = "int8"
 vocab_prompt = true             # pass the command vocabulary as Whisper's initial prompt
 
+[intent]
+fuzzy_cutoff = 0.7              # near-miss transcripts map to the closest known phrase; 0 = off
+
 [enhance]
-backend = "none"                # none | rnnoise | deepfilternet (chosen by the noise study)
+backend = "none"                # none | rnnoise | deepfilternet; none won the M4 noise study
 
 [audio]
 sample_rate = 16000
-vad_db_above_floor = 10.0       # speech gate, relative to the calibrated noise floor
+endpointer = "silero"           # silero | energy: what decides you've stopped talking (M4 study)
+early_stt = true                # transcribe at a short pause; keep it if you don't go on
+early_stt_after_ms = 200        # pause length that starts the early transcription
+vad_db_above_floor = 10.0       # energy endpointer only: gate above the calibrated noise floor
 silence_end_ms = 600            # trailing silence that ends an utterance
 max_utterance_s = 15.0          # safety net only: noise can't hold the mic open forever
 

@@ -8,8 +8,10 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable
+from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 import sounddevice as sd
 
 from stride.tts.cache import SAMPLE_RATE, ClipCache
@@ -89,7 +91,7 @@ class AudioPlayer:
                     return
             assert speech is not None
             clips = [self._cache.get(t) for t in resolve(speech.parts, self._cache.has)]
-            chunks: list[np.ndarray] = []
+            chunks: list[npt.NDArray[Any]] = []
             for k, c in enumerate(clips):
                 if k:
                     chunks.append(self._gap)

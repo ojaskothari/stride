@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import queue
 import time
+from typing import Any
 
-import numpy as np
+import numpy.typing as npt
 import sounddevice as sd
 
 from stride.audio.vad import FRAME, SAMPLE_RATE, Audio
@@ -31,7 +32,7 @@ class Mic:
         )
 
     def _callback(
-        self, indata: np.ndarray, frames: int, _t: object, status: sd.CallbackFlags
+        self, indata: npt.NDArray[Any], frames: int, _t: object, status: sd.CallbackFlags
     ) -> None:
         if status.input_overflow:
             self.overflows += 1

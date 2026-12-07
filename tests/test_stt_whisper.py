@@ -6,8 +6,10 @@ import shutil
 import subprocess
 import wave
 from pathlib import Path
+from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 import pytest
 
 from stride.intent import IntentKind, parse
@@ -24,7 +26,7 @@ def stt() -> WhisperTranscriber:
     return WhisperTranscriber("tiny.en")
 
 
-def speak(text: str, tmp: Path) -> np.ndarray:
+def speak(text: str, tmp: Path) -> npt.NDArray[Any]:
     out = tmp / "c.wav"
     subprocess.run(
         ["say", "-o", str(out), "--file-format=WAVE", "--data-format=LEI16@16000", "--", text],
