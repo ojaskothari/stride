@@ -17,9 +17,9 @@ speech recover, and how much gap remains, all evaluated on held-out speakers, no
 then say one word per rep: "done" logs your split, starts the rest, and counts you into the next
 rep. At the end you hear your average, fastest, slowest and how much you faded.
 
-> **Status:** the voice timer (M1) and workouts (M2) work live. M3 has built the noise-study data:
-> 479 recorded commands from 18 speakers, a public noise set, and frozen train/dev/test splits.
-> The benchmark (M4) is next, so there are no accuracy results yet.
+> **Status:** the voice timer (M1) and workouts (M2) work live. The noise study (M3, M4) is done
+> on simulated noise: results [below](#results-m4-benchmark). Next: real post-rep recordings and
+> fine-tuning Whisper (M5).
 
 ## Try it (macOS)
 
@@ -68,13 +68,17 @@ also logs its speech and background level, measured the same way as the noise-st
 ### How it works
 
 ```
-key tap ─► mic (always open, 0.5 s pre-roll) ─► energy VAD ─► Whisper (on-device) ─► intent parser
-                                                                                          │
+key tap ─► mic (always open, 0.5 s pre-roll) ─► Silero VAD ─► Whisper base.en ─► rules + fuzzy match
+                                                (early STT)    (on-device)                 │
          spoken reply / cues ◄─ pre-rendered clips ◄─ coach ◄─ rest timer (pure, fake-clock tested)
 ```
 
-- **Parser** is deterministic rules: digits and number words, "1:30", "two and a half minutes". It
-  deliberately does no fuzzy matching of mishearings. That's a measured baseline in the noise study.
+- **End of speech** is decided by Silero VAD, which tells voices from wind and footsteps. At the
+  first 0.2 s pause, stride starts transcribing; if you don't go on, that transcript is used, so
+  Whisper is already done when the 0.6 s silence wait ends.
+- **Parser** is deterministic rules: digits and number words, "1:30", "two and a half minutes".
+  When the rules find nothing, a fuzzy match against the known command phrases catches near-misses
+  ("rest nine tea"). Each choice in this pipeline was made on benchmark evidence (below).
 - **Cues** are clips rendered once with macOS `say` and played in-process. Spawning `say` per cue
   measured ~1.2 s of delay, so a countdown can't work that way ([spikes](docs/spikes.md)).
 - **Speech recognition** runs on a worker thread, so decoding never delays a countdown cue.
@@ -115,6 +119,55 @@ separate dev split.
 ```
 
 Audio stays out of git; the manifests and scripts that rebuild everything are committed.
+
+## Results (M4 benchmark)
+
+Measured on the **held-out test set**: speakers, noise recordings and phrasings that no choice was
+tuned on. Every choice was made on the dev split first; the test set was run once, afterwards.
+
+![How often stride understands a command, as noise gets louder](bench/reports/test_headline.png)
+
+In quiet, stride understands 96% of commands. With noise as loud as your voice, 79%; louder than
+your voice, 63%. Whisper on its own drops to 41%. Over all noise levels: **83.3%** (80.5 to 85.9),
+and 81.9% for speakers never seen in tuning.
+
+![What each choice is worth](bench/reports/test_effects.png)
+
+Each bar is the change in commands understood when you add or swap one piece, measured on the
+same clips. Shipped: the vocabulary prompt and fuzzy match. Not shipped: small.en (more accurate,
+but 1.4 s per command, against 0.55 s for base.en), tiny.en (no clear gain), and both noise
+suppressors (they hurt).
+
+![Deciding when you've stopped talking, in noise](bench/reports/test_endpointing.png)
+
+stride has to decide when you've finished talking while wind and footsteps keep going. The
+original loudness check was fooled by noise (held open on 25% of commands, 78% with footsteps).
+Silero, a small model that hears voices, plus starting recognition at the first short pause:
+85% of commands answered within 1 s of when you stop (median 0.85 s), and 16 points more
+understood.
+
+What this says:
+
+- **Noise suppression hurts recognition.** Both suppressors alter clean speech (muffled, warbly)
+  and Whisper copes with noise better than with those artifacts.
+- **Software doesn't close the gap at low SNR.** 96% in quiet vs 63% at −5 dB, with the best
+  pipeline here. Crowd noise is the hardest: other people's voices look like speech to every
+  detector after the microphone. That gap is the case for isolating the voice at capture.
+- **Phrasing is a bigger gap than noise.** Commands worded in ways stride wasn't designed for:
+  44% (36 to 51). The rules parser understands only 84% of test transcripts even when they're
+  perfect. Fixing this needs new data, not tuning on the held-out set.
+- Simulated noise isn't real breathlessness: real post-rep recordings are next.
+
+Full tables: [test](bench/reports/test.md), [test endpointing](bench/reports/test_endpointing.md),
+[dev](bench/reports/dev.md), [dev endpointing](bench/reports/dev_endpointing.md). Decisions and
+evidence: [decision log](docs/decisions.md).
+
+```sh
+.venv/bin/stride bench run --split dev --stt base.en --enhance none rnnoise deepfilternet
+.venv/bin/stride bench report --split dev --fuzzy 0.7
+.venv/bin/stride bench endpoint --split dev
+.venv/bin/stride bench figures --split test   # the charts above, from saved results
+```
 
 ## Docs
 
