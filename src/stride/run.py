@@ -15,10 +15,18 @@ from pathlib import Path
 import numpy as np
 
 from stride import __version__
-from stride.audio.vad import SILENCE_DB, Audio, MicPermissionError, Utterance, check_signal
+from stride.audio.vad import (
+    SILENCE_DB,
+    Audio,
+    EndReason,
+    MicPermissionError,
+    Utterance,
+    check_signal,
+)
 from stride.config import Config
+from stride.guided import Guide
 from stride.log import SessionLog
-from stride.session import Session
+from stride.session import Heard, Session
 from stride.stt import Transcript
 from stride.workout import Speech
 
@@ -34,7 +42,7 @@ def _progress(done: int, total: int) -> None:
     print(f"\r  rendering voice cues {done}/{total} (first run only)", end="", flush=True)
 
 
-def run(cfg: Config, env: str | None) -> int:
+def run(cfg: Config, env: str | None, guided: bool = False) -> int:
     if cfg.enhance.backend != "none":
         print(f"stride: enhance.backend={cfg.enhance.backend!r} arrives in M4; use 'none'")
         return 2
@@ -104,10 +112,48 @@ def run(cfg: Config, env: str | None) -> int:
     print(
         f"  mic: {mic.name} · output latency {player.output_latency * 1000:.0f} ms"
         f" · log: {log.path}\n"
-        "\nTap any key, then speak. Tap again to finish early. q to quit.\n"
-        '  rest:    "start my rest" · "add 30 seconds" · "how much time left" · "stop"\n'
-        '  workout: "8 by 300, 90 rest" · "go" · tap at the finish + "done" · "summary"\n'
     )
+    guide = Guide() if guided else None
+    if guide is None:
+        print(
+            "Tap any key, then speak. Tap again to finish early. q to quit.\n"
+            '  rest:    "start my rest" · "add 30 seconds" · "how much time left" · "stop"\n'
+            '  workout: "8 by 300, 90 rest" · "go" · tap at the finish + "done" · "summary"\n'
+        )
+    else:
+        print(
+            f"Guided test: {len(guide.script)} commands. For each: tap any key, say it in your "
+            "normal voice, then\njust stop talking. If stride keeps listening, tap again to cut "
+            "it off (that counts as\n'held open by noise'). q to quit.",
+            flush=True,
+        )
+        print(guide.prompt(), flush=True)
+
+    def finished(u: Utterance, t: Transcript | None, early: bool = False) -> bool:
+        """Show and act on an utterance; True when the guided test is over."""
+        h = _show(session, u, t, early)
+        if guide is None:
+            return False
+        now = time.monotonic()
+        response = None if u.t_speech_end is None or t is None else now - u.t_speech_end
+        held = u.reason in (EndReason.MAX_LENGTH, EndReason.TAP)  # a tap: you cut it off
+        print(guide.record(h.transcript, h.intent, response, early, held), flush=True)
+        r = guide.results[-1]
+        log.write(
+            {
+                "type": "guided",
+                "say": r.say,
+                "heard": r.heard,
+                "ok": r.ok,
+                "response_s": None if response is None else round(response, 3),
+                "early": early,
+                "held": held,
+            }
+        )
+        if guide.done:
+            return True
+        print(guide.prompt(), flush=True)
+        return False
 
     from stride.trigger.keyboard import Keyboard
 
@@ -116,12 +162,13 @@ def run(cfg: Config, env: str | None) -> int:
     # A transcription started at a pause: (pause time, result). One at a time, as STT is serial.
     early: tuple[float, Future[Transcript]] | None = None
     utterances = 0
+    over = False
 
     def submit(u: Utterance) -> None:
-        nonlocal early
+        nonlocal early, over
         e, early = early, None
         if len(u.audio) == 0:
-            _show(session, u, None)
+            over |= finished(u, None)
             return
         if e is not None and u.t_speech_end is not None and u.t_speech_end <= e[0]:
             jobs.append((u, e[1], True))  # nothing said since the pause: its transcript stands
@@ -153,7 +200,9 @@ def run(cfg: Config, env: str | None) -> int:
                 for job in [j for j in jobs if j[1].done()]:
                     jobs.remove(job)
                     utterances += 1
-                    _show(session, job[0], job[1].result(), early=job[2])
+                    over |= finished(job[0], job[1].result(), early=job[2])
+                if over:
+                    break
                 for cue in session.tick(time.monotonic()):
                     print(f"  stride: {cue.text}", flush=True)
                 if isinstance(player, AudioPlayer):
@@ -168,11 +217,13 @@ def run(cfg: Config, env: str | None) -> int:
         session.flush()
         log.write({"type": "session_end", "wall": datetime.now().isoformat(timespec="seconds")})
         log.close()
+        if guide is not None:
+            print(guide.summary())
         print(f"\nstride: session saved to {log.path}")
     return 0
 
 
-def _show(session: Session, u: Utterance, t: Transcript | None, early: bool = False) -> None:
+def _show(session: Session, u: Utterance, t: Transcript | None, early: bool = False) -> Heard:
     h = session.heard(u, t, time.monotonic(), early)
     said = f'"{h.transcript}"' if h.transcript else "(no speech)"
     slot = f" {h.intent.seconds}s" if h.intent.seconds is not None else ""
@@ -183,3 +234,4 @@ def _show(session: Session, u: Utterance, t: Transcript | None, early: bool = Fa
     if u.floor_db <= SILENCE_DB:
         print(SILENT_HINT, flush=True)
     print(f"  stride: {h.reply.text}", flush=True)
+    return h

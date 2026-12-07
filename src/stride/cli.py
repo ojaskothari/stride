@@ -50,7 +50,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return 2
     if args.save_audio:
         cfg = replace(cfg, log=replace(cfg.log, save_audio=True))
-    return run(cfg, args.env)
+    return run(cfg, args.env, guided=args.guided)
 
 
 def _cmd_bench_import(args: argparse.Namespace) -> int:
@@ -555,6 +555,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--save-audio",
         action="store_true",
         help="also save each utterance as a WAV next to the log (overrides log.save_audio)",
+    )
+    p_run.add_argument(
+        "--guided",
+        action="store_true",
+        help="scripted live test: prompts 10 commands, then scores them",
     )
     p_run.set_defaults(func=_cmd_run)
     _add_bench(sub)
