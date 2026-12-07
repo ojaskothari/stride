@@ -144,3 +144,167 @@ def accuracy_vs_snr(
     fig.savefig(out, dpi=160, facecolor="white")
     plt.close(fig)
     return out
+
+
+# --- README figures: one message each, readable without the report ------------------------------
+
+NEW, OLD = COLORS["none"], COLORS["rnnoise"]  # blue = stride's choice, orange = the alternative
+
+
+def _plain(ax: Any) -> None:
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color(MUTED)
+    ax.tick_params(colors=MUTED, length=0)
+    ax.set_axisbelow(True)
+
+
+def _finish(fig: Any, out: Path, title: str, note: str, top: float = 0.86) -> Path:
+    import matplotlib.pyplot as plt
+
+    fig.suptitle(title, x=0.01, y=0.985, ha="left", fontsize=12, color=TEXT, fontweight="bold")
+    fig.text(0.01, 0.01, note, fontsize=8, color=MUTED)
+    fig.tight_layout(rect=(0, 0.05, 1, top))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=160, facecolor="white")
+    plt.close(fig)
+    return out
+
+
+def noise_curve(
+    lines: Sequence[tuple[str, Sequence[Scored]]], out: Path, title: str, reps: int = 1000
+) -> Path:
+    """Accuracy from quiet to loud noise, one line per pipeline (first = stride, drawn on top)."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(7.2, 4.2))
+    xs = list(range(len(SNR_ORDER)))
+    for i, (label, items) in reversed(list(enumerate(lines))):
+        c, mk = (NEW, "o") if i == 0 else (OLD, "s")
+        groups = by(items, lambda s: s.snr)
+        est = [accuracy(groups.get(v, []), reps) for v in SNR_ORDER]
+        y = [100 * e.value for e in est]
+        ax.fill_between(
+            xs, [100 * e.low for e in est], [100 * e.high for e in est], color=c, alpha=0.12, lw=0
+        )
+        ax.plot(xs, y, color=c, lw=2, marker=mk, ms=6, mec="white", mew=1.2, zorder=3)
+        for x in (0, len(xs) - 1):
+            ax.annotate(
+                f"{y[x]:.0f}%",
+                (xs[x], y[x]),
+                xytext=(0, 9 if i == 0 else -15),
+                textcoords="offset points",
+                ha="center",
+                fontsize=9,
+                color=TEXT,
+                fontweight="bold" if i == 0 else "normal",
+            )
+        x = 2 if i == 0 else 3  # stride's label above its line, the other's below
+        ax.annotate(
+            label,
+            (xs[x], y[x]),
+            xytext=(0, 14 if i == 0 else -30),
+            textcoords="offset points",
+            ha="center",
+            fontsize=9.5,
+            color=TEXT,
+            fontweight="bold",
+        )
+    names = ["quiet", "+20 dB", "+10 dB", "+5 dB", "0 dB\n(as loud as you)", "\u22125 dB\n(louder)"]
+    ax.set_xticks(xs, names, fontsize=8.5)
+    ax.set_xlim(-0.4, len(xs) - 0.6)
+    ax.set_ylim(0, 105)
+    ax.set_ylabel("commands understood (%)", fontsize=9.5, color=TEXT)
+    ax.set_xlabel("background noise, quiet \u2192 loud", fontsize=8.5, color=MUTED)
+    ax.grid(axis="y", color=GRID, lw=0.8)
+    _plain(ax)
+    return _finish(
+        fig,
+        out,
+        title,
+        "Held-out test set, commands as designed, 5 noise types. Bands: 95% intervals over clips.",
+        top=0.93,
+    )
+
+
+def effects(rows: Sequence[tuple[str, Any]], out: Path, title: str) -> Path:
+    """Paired accuracy change of each choice, in points, with its 95% interval.
+    ``rows`` holds (label, Estimate of the difference as a fraction)."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(7.2, 0.55 * len(rows) + 1.3))
+    ys = list(range(len(rows)))[::-1]
+    for y, (_, e) in zip(ys, rows, strict=True):
+        v, lo, hi = 100 * e.value, 100 * e.low, 100 * e.high
+        c = NEW if v >= 0 else OLD
+        ax.barh(y, v, height=0.55, color=c, alpha=0.9)
+        ax.plot([lo, hi], [y, y], color=TEXT, lw=1.2, zorder=3)
+        ax.annotate(
+            f"{v:+.1f}".replace("-", "\u2212"),
+            (hi if v >= 0 else lo, y),
+            xytext=(6 if v >= 0 else -6, 0),
+            textcoords="offset points",
+            ha="left" if v >= 0 else "right",
+            va="center",
+            fontsize=9,
+            color=TEXT,
+        )
+    ax.set_yticks(ys, [r[0] for r in rows], fontsize=9.5, color=TEXT)
+    ax.axvline(0, color=MUTED, lw=1)
+    lim = max(abs(100 * x) for _, e in rows for x in (e.low, e.high)) + 4
+    ax.set_xlim(-lim, lim)
+    ax.set_xlabel("change in commands understood (percentage points)", fontsize=8.5, color=MUTED)
+    ax.grid(axis="x", color=GRID, lw=0.8)
+    _plain(ax)
+    return _finish(
+        fig,
+        out,
+        title,
+        "Held-out test set, commands as designed. Paired against base.en with the prompt; "
+        "black lines: 95% intervals.",
+        top=0.97,
+    )
+
+
+def endpoint_bars(pairs: Sequence[tuple[str, Any, Any]], out: Path, title: str) -> Path:
+    """Old vs new endpointing on two measures. ``pairs`` holds (measure, old, new) Estimates."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(1, len(pairs), figsize=(7.2, 3.6), sharey=True, squeeze=False)
+    for ax, (measure, old, new) in zip(axes[0], pairs, strict=True):
+        for x, (e, c) in enumerate(((old, OLD), (new, NEW))):
+            v = 100 * e.value
+            ax.bar(x, v, width=0.6, color=c)
+            ax.plot([x, x], [100 * e.low, 100 * e.high], color=TEXT, lw=1.2)
+            ax.annotate(
+                f"{v:.0f}%",
+                (x, 100 * e.high),
+                xytext=(0, 4),
+                textcoords="offset points",
+                ha="center",
+                fontsize=10,
+                color=TEXT,
+                fontweight="bold",
+            )
+        ax.set_xticks([0, 1], ["loudness\n(before)", "Silero + early start\n(now)"], fontsize=9)
+        ax.set_title(measure, fontsize=10.5, color=TEXT, loc="left", pad=8)
+        ax.set_ylim(0, 105)
+        ax.grid(axis="y", color=GRID, lw=0.8)
+        _plain(ax)
+    return _finish(
+        fig,
+        out,
+        title,
+        "Held-out test set, all phrasings, noise continuing after the command. "
+        "Black lines: 95% intervals over clips.",
+        top=0.9,
+    )

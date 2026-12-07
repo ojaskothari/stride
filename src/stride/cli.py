@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, replace
 from pathlib import Path
 
@@ -270,6 +270,89 @@ def _cmd_bench_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_bench_figures(args: argparse.Namespace) -> int:
+    """The README's three charts, rebuilt from saved results (no models run)."""
+    from stride.bench.charts import effects, endpoint_bars, noise_curve
+    from stride.bench.clips import read_manifest
+    from stride.bench.endpoint import EpScored, score_endpoints
+    from stride.bench.report import Scored, paired_vs, score
+    from stride.bench.run import row_key, select
+    from stride.bench.score import Estimate, bootstrap
+    from stride.bench.specs import read_grid
+    from stride.intent import Intent
+    from stride.intent.fuzzy import FuzzyParser
+    from stride.intent.known import KNOWN_PHRASES
+
+    clips = {c.id: c for c in read_manifest(Path(args.manifest))}
+    grid = read_grid(Path(args.grid))
+    rows = select(grid, args.split, "asr")
+    fuzzy = FuzzyParser(KNOWN_PHRASES, cutoff=args.fuzzy).parse
+    res = Path(args.results)
+
+    def core(name: str, parser: Callable[[str], Intent] | None = None) -> list[Scored]:
+        path = res / f"{name}__beam5.jsonl"
+        if not path.exists():
+            raise SystemExit(f"stride: missing {path}; run `stride bench run` first")
+        items = score(path, rows, clips, *([parser] if parser else []))
+        return [s for s in items if s.group == "core"]
+
+    base = core("base.en__none__prompt")
+    shipped = core("base.en__none__prompt", fuzzy)
+    out = Path(args.out)
+    noise_curve(
+        [
+            ("stride (base.en + vocabulary prompt + fuzzy match)", shipped),
+            ("Whisper base.en on its own", core("base.en__none__noprompt")),
+        ],
+        out / f"{args.split}_headline.png",
+        "How often stride understands a command, as noise gets louder",
+    )
+
+    def diff(a: list[Scored], b: list[Scored]) -> Estimate:
+        e = paired_vs(a, b)
+        if e is None:
+            raise SystemExit("stride: no shared mixes to compare")
+        return e
+
+    effects(
+        [
+            ("vocabulary prompt", diff(core("base.en__none__noprompt"), base)),
+            ("fuzzy match", diff(base, shipped)),
+            ("small.en model (too slow to ship)", diff(base, core("small.en__none__prompt"))),
+            ("tiny.en model", diff(base, core("tiny.en__none__prompt"))),
+            ("RNNoise suppression", diff(base, core("base.en__rnnoise__prompt"))),
+            ("DeepFilterNet suppression", diff(base, core("base.en__deepfilternet__prompt"))),
+        ],
+        out / f"{args.split}_effects.png",
+        "What each choice is worth",
+    )
+
+    ep_rows = select(grid, args.split, "endpoint")
+    meta = {row_key(r): (r.spec.clip_id, r.spec.snr_db, r.category) for r in ep_rows}
+    ep = score_endpoints(sorted((res / "endpoint").glob("base.en*.jsonl")), meta, clips, fuzzy)
+    by_method = {m: [s for s in ep if s.method == m] for m in ("energy", "command")}
+    if not all(by_method.values()):
+        raise SystemExit("stride: missing endpointing results; run `stride bench endpoint` first")
+
+    def est(items: list[EpScored], ok: Callable[[EpScored], bool]) -> Estimate:
+        return bootstrap([float(ok(s)) for s in items], [s.clip_id for s in items])
+
+    endpoint_bars(
+        [
+            (measure, est(by_method["energy"], ok), est(by_method["command"], ok))
+            for measure, ok in (
+                ("answered within 1 s", lambda s: s.response <= 1.0),
+                ("commands understood", lambda s: s.correct),
+            )
+        ],
+        out / f"{args.split}_endpointing.png",
+        "Deciding when you've stopped talking, in noise",
+    )
+    for name in ("headline", "effects", "endpointing"):
+        print(f"wrote {out / f'{args.split}_{name}.png'}")
+    return 0
+
+
 def _cmd_bench_endpoint(args: argparse.Namespace) -> int:
     from stride.bench.clips import read_manifest
     from stride.bench.endpoint import run_endpoints, score_endpoints, summary
@@ -432,6 +515,14 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_rep.add_argument("--grid", default=str(GRID), help=f"default: {GRID}")
     p_rep.add_argument("--manifest", default=str(CLIP_MANIFEST), help=f"default: {CLIP_MANIFEST}")
     p_rep.set_defaults(func=_cmd_bench_report)
+    p_fig = bsub.add_parser("figures", help="the README charts, from saved results")
+    p_fig.add_argument("--split", choices=["dev", "test"], default="test")
+    p_fig.add_argument("--fuzzy", type=float, default=0.7)
+    p_fig.add_argument("--results", default=str(RESULTS))
+    p_fig.add_argument("--out", default=str(REPORTS))
+    p_fig.add_argument("--grid", default=str(GRID))
+    p_fig.add_argument("--manifest", default=str(CLIP_MANIFEST))
+    p_fig.set_defaults(func=_cmd_bench_figures)
     noise = bsub.add_parser("noise", help="public noise set: fetch and build")
     nsub = noise.add_subparsers(dest="noise_command", required=True)
     for name, func, text in (

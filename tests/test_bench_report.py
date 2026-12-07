@@ -175,3 +175,29 @@ def test_chart(tmp_path: Path) -> None:
         (54.0, "a"),
         (90.0, "c"),
     ]
+
+
+def test_readme_figures(tmp_path: Path) -> None:
+    pytest.importorskip("matplotlib")
+    from stride.bench.charts import effects, endpoint_bars, noise_curve
+    from stride.bench.score import Estimate
+
+    a = score(_results(tmp_path / "a.jsonl", _texts()), ROWS, CLIPS)
+    b = score(_results(tmp_path / "b.jsonl", _texts(fail_at=5.0)), ROWS, CLIPS)
+    pngs = [
+        noise_curve([("stride", a), ("whisper", b)], tmp_path / "h.png", "t", reps=20),
+        effects(
+            [
+                ("helps", Estimate(0.05, 0.02, 0.08, 10, 3)),
+                ("hurts", Estimate(-0.07, -0.1, -0.03, 10, 3)),
+            ],
+            tmp_path / "e.png",
+            "t",
+        ),
+        endpoint_bars(
+            [("fast", Estimate(0.4, 0.35, 0.45, 9, 3), Estimate(0.85, 0.8, 0.9, 9, 3))],
+            tmp_path / "p.png",
+            "t",
+        ),
+    ]
+    assert all(p.read_bytes()[:4] == b"\x89PNG" for p in pngs)
