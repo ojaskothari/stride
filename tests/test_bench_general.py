@@ -44,3 +44,28 @@ def test_transcripts(tmp_path: Path) -> None:
     _fake_librispeech(tmp_path)
     t = transcripts(tmp_path)
     assert t["1-2-0003"][0] == "WORDS NUMBER 3"
+
+
+def test_general_wer_and_resume(tmp_path: Path) -> None:
+    from stride.bench.general import general_wer, transcribe_all
+
+    def download(src: Source, root: Path) -> tuple[str, int]:
+        _fake_librispeech(root)
+        return "sha256:x", 8
+
+    utts = build(tmp_path, tmp_path / "m.jsonl", n=3, download=download)
+    calls: list[int] = []
+
+    def fake(audio: object) -> str:
+        calls.append(1)
+        return "words number" if len(calls) == 1 else "WORDS NUMBER 3"
+
+    out = transcribe_all(utts, tmp_path, tmp_path / "r.jsonl", fake)
+    assert len(calls) == 3
+    transcribe_all(utts, tmp_path, out, fake)  # resumes: nothing left to do
+    assert len(calls) == 3
+    e = general_wer(utts, out, reps=50)
+    refs = {u.id: u.text for u in utts}
+    assert e.n == 3
+    assert 0 < e.value < 1  # the first utterance misses a word, others vary by reference
+    assert sorted(refs) == sorted(u.id for u in utts)

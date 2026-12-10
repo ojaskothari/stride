@@ -41,8 +41,13 @@ class WhisperTranscriber:
         vocab_prompt: bool = True,
         beam_size: int = 5,
         cpu_threads: int = 0,
+        allow_blank: bool = False,
     ) -> None:
         self._model_name = model
+        # Whisper's decoder normally can't end the transcript at its first token
+        # (suppress_blank). A model fine-tuned to write nothing on pure noise needs that
+        # allowed, or it is forced to write some phrase (M5: 99.8% false triggers without it).
+        self._allow_blank = allow_blank
         self._model = load_model(model, compute_type, cpu_threads)
         self._prompt = VOCAB_PROMPT if vocab_prompt else None
         self._beam = beam_size
@@ -63,6 +68,7 @@ class WhisperTranscriber:
             without_timestamps=True,
             condition_on_previous_text=False,
             vad_filter=False,  # stride segments utterances itself
+            suppress_blank=not self._allow_blank,
         )
         segs = list(segments)  # a generator: consuming it does the decoding
         text = " ".join(s.text.strip() for s in segs).strip()

@@ -81,6 +81,8 @@ def ctx(tmp_path: Path) -> _Context:
 def test_config_key() -> None:
     assert RunConfig("base.en").key == "base.en__none__prompt__beam5"
     assert RunConfig("tiny.en", "rnnoise", prompt=False).key == "tiny.en__rnnoise__noprompt__beam5"
+    # a different decoder setting is a different result file, never mixed with the default
+    assert RunConfig("ft-x", allow_blank=True).key == "ft-x__none__prompt__beam5__blank"
 
 
 def test_select_filters_and_samples_whole_clips() -> None:

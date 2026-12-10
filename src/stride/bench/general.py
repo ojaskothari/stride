@@ -16,9 +16,11 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import numpy as np
+import numpy.typing as npt
 
 from stride.bench.mix import seed_for, to_16k
 from stride.bench.noise import Source, fetch
+from stride.bench.score import Estimate
 
 LIBRISPEECH = Source(
     name="librispeech-test-clean",
@@ -97,3 +99,45 @@ def read_manifest(path: Path) -> list[Utterance]:
         for line in path.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+
+
+def transcribe_all(
+    utterances: Sequence[Utterance],
+    root: Path,
+    out: Path,
+    transcribe: Callable[[npt.NDArray[np.float32]], str],
+) -> Path:
+    """Transcribe every utterance not yet in ``out`` (JSONL: id, text). Resumable."""
+    import soundfile as sf
+
+    done = set()
+    if out.exists():
+        done = {json.loads(line)["id"] for line in out.read_text().splitlines() if line.strip()}
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.open("a", encoding="utf-8") as f:
+        for u in utterances:
+            if u.id in done:
+                continue
+            x, _ = sf.read(root / u.path, dtype="float32")
+            f.write(json.dumps({"id": u.id, "text": transcribe(x)}) + "\n")
+            f.flush()
+    return out
+
+
+def general_wer(utterances: Sequence[Utterance], results: Path, reps: int = 2000) -> Estimate:
+    """Corpus WER on general speech, with an utterance bootstrap."""
+    from stride.bench.score import bootstrap, wer, word_errors
+
+    got = {d["id"]: d["text"] for d in map(json.loads, results.read_text().splitlines()) if d}
+    pairs = [word_errors(u.text, got[u.id]) for u in utterances if u.id in got]
+    if not pairs:
+        return Estimate(float("nan"), float("nan"), float("nan"), 0, 0)
+    errs = np.array([e for e, _ in pairs], dtype=np.float64)
+    words = np.array([n for _, n in pairs], dtype=np.float64)
+
+    def stat(idx: npt.NDArray[np.float64]) -> float:
+        ii = idx.astype(np.int64)
+        return float(errs[ii].sum() / max(1.0, float(words[ii].sum())))
+
+    est = bootstrap([float(i) for i in range(len(pairs))], list(range(len(pairs))), stat, reps=reps)
+    return Estimate(wer(pairs), est.low, est.high, est.n, est.clusters)

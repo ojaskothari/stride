@@ -7,7 +7,9 @@ import json
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, replace
+from functools import partial
 from pathlib import Path
+from typing import Any
 
 from stride import __version__
 from stride.config import ConfigError, load_config
@@ -276,7 +278,7 @@ def _cmd_bench_run(args: argparse.Namespace) -> int:
 
     for stt in args.stt:
         for enh in args.enhance:
-            cfg = RunConfig(stt, enh, prompt=not args.no_prompt)
+            cfg = RunConfig(stt, enh, prompt=not args.no_prompt, allow_blank=args.allow_blank)
             print(
                 f"{cfg.key}: {len(rows)} mixes ({args.split or 'all'}, {args.task or 'all tasks'})"
             )
@@ -440,9 +442,25 @@ def _cmd_bench_figures(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_bench_general(args: argparse.Namespace) -> int:
-    from stride.bench.general import build
+def _text_of(stt: Any, audio: Any) -> str:
+    return str(stt.transcribe(audio).text)
 
+
+def _cmd_bench_general(args: argparse.Namespace) -> int:
+    from stride.bench.general import build, general_wer, read_manifest, transcribe_all
+
+    if args.stt:
+        from stride.stt.whisper import WhisperTranscriber
+
+        utts = read_manifest(Path(args.manifest))
+        for name in args.stt:
+            out = Path(args.results) / f"{name}.jsonl"
+            # No vocabulary prompt: this measures the weights on ordinary speech.
+            stt = WhisperTranscriber(name, "int8", False, 5, cpu_threads=args.threads)
+            transcribe_all(utts, Path(args.root), out, partial(_text_of, stt))
+            e = general_wer(utts, out)
+            print(f"{name:24s} WER {100 * e.value:.1f}% ({100 * e.low:.1f} to {100 * e.high:.1f})")
+        return 0
     kept = build(Path(args.root), Path(args.manifest), args.n)
     minutes = sum(u.seconds for u in kept) / 60
     print(f"kept {len(kept)} utterances ({minutes:.1f} min) -> {args.manifest}")
@@ -600,6 +618,11 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
         "--enhance", nargs="+", default=["none"], help="none / rnnoise / deepfilternet"
     )
     p_run.add_argument("--no-prompt", action="store_true", help="no vocabulary prompt (baseline)")
+    p_run.add_argument(
+        "--allow-blank",
+        action="store_true",
+        help="let Whisper write nothing (for models fine-tuned on noise-only clips)",
+    )
     p_run.add_argument("--split", choices=["train", "dev", "test"], default="dev")
     p_run.add_argument("--task", choices=["asr", "endpoint", "noise"], default="asr")
     p_run.add_argument("--sample", type=float, default=1.0, help="fraction of clips (stable)")
@@ -662,6 +685,9 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_gen.add_argument("--root", default="bench/data/general")
     p_gen.add_argument("--manifest", default="bench/data/manifests/general.jsonl")
     p_gen.add_argument("-n", type=int, default=200, help="utterances to keep")
+    p_gen.add_argument("--stt", nargs="+", help="score these models instead (WER, no prompt)")
+    p_gen.add_argument("--results", default=str(RESULTS / "general"))
+    p_gen.add_argument("--threads", type=int, default=2)
     p_gen.set_defaults(func=_cmd_bench_general)
     p_bun = bsub.add_parser("bundle", help="train + dev audio for training on Colab (no test)")
     p_bun.add_argument("--out", default="bench/data/train-bundle.tar.gz")

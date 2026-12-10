@@ -41,11 +41,13 @@ class RunConfig:
     enhancer: str = "none"
     prompt: bool = True  # the command vocabulary as Whisper's initial prompt
     beam: int = 5
+    allow_blank: bool = False  # let the decoder write nothing (models fine-tuned for that)
 
     @property
     def key(self) -> str:
         p = "prompt" if self.prompt else "noprompt"
-        return f"{self.stt}__{self.enhancer}__{p}__beam{self.beam}"
+        blank = "__blank" if self.allow_blank else ""
+        return f"{self.stt}__{self.enhancer}__{p}__beam{self.beam}{blank}"
 
 
 def row_key(row: MixRow) -> str:
@@ -144,7 +146,9 @@ def _init_worker(
         recordings=recordings,
         noise_root=noise_root,
         enhancer=load_enhancer(cfg.enhancer),
-        stt=WhisperTranscriber(cfg.stt, "int8", cfg.prompt, cfg.beam, cpu_threads=threads),
+        stt=WhisperTranscriber(
+            cfg.stt, "int8", cfg.prompt, cfg.beam, cpu_threads=threads, allow_blank=cfg.allow_blank
+        ),
     )
 
 
