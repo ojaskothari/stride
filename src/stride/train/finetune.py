@@ -96,7 +96,14 @@ def train(
     from transformers import WhisperForConditionalGeneration, WhisperProcessor
 
     torch.manual_seed(cfg.seed)
-    device = "mps" if torch.backends.mps.is_available() else "cpu"
+    if torch.cuda.is_available():
+        device = "cuda"  # Colab: fp16 autocast below
+    elif torch.backends.mps.is_available():
+        device = "mps"
+    else:
+        device = "cpu"
+    amp = device == "cuda"
+    scaler = torch.amp.GradScaler("cuda", enabled=amp)
     name = HF_MODELS[cfg.model]
     processor = WhisperProcessor.from_pretrained(name)
     base = WhisperForConditionalGeneration.from_pretrained(name)
@@ -134,9 +141,10 @@ def train(
 
     def loss_of(examples: Sequence[Example]) -> Any:
         feats, ids, labels = batch_tensors(examples)
-        logits = model(input_features=feats, decoder_input_ids=ids).logits
+        with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=amp):
+            logits = model(input_features=feats, decoder_input_ids=ids).logits
         return torch.nn.functional.cross_entropy(
-            logits.reshape(-1, logits.shape[-1]), labels.reshape(-1), ignore_index=IGNORE
+            logits.float().reshape(-1, logits.shape[-1]), labels.reshape(-1), ignore_index=IGNORE
         )
 
     def dev_loss() -> float:
@@ -156,10 +164,12 @@ def train(
         examples = [sampler.example(step * cfg.batch + k) for k in range(cfg.batch)]
         loss = loss_of(examples)
         opt.zero_grad(set_to_none=True)
-        loss.backward()
+        scaler.scale(loss).backward()
+        scaler.unscale_(opt)
         torch.nn.utils.clip_grad_norm_(params, 1.0)
-        opt.step()
-        running.append(float(loss))
+        scaler.step(opt)
+        scaler.update()
+        running.append(float(loss.detach()))
         if (step + 1) % cfg.eval_every == 0 or step + 1 == cfg.steps:
             point = {
                 "step": step + 1,

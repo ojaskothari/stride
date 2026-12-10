@@ -449,6 +449,45 @@ def _cmd_bench_general(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_bench_bundle(args: argparse.Namespace) -> int:
+    """Train + dev audio for training elsewhere (Colab). Test audio never leaves this machine."""
+    import hashlib
+    import tarfile
+
+    from stride.bench.clips import read_manifest
+    from stride.bench.noise import read_manifest as read_noise
+    from stride.bench.splits import Split, load_rules
+    from stride.train.data import split_clips, split_noise
+
+    rules = load_rules(Path(args.splits))
+    clips, noises = read_manifest(Path(args.manifest)), read_noise(Path(args.noise))
+    keep = (Split.TRAIN, Split.DEV)
+    files: list[tuple[Path, str]] = []
+    for sp in keep:
+        files += [
+            (Path(args.recordings) / c.path, f"bench/data/recordings/{c.path}")
+            for c in split_clips(clips, rules, sp)
+        ]
+        files += [
+            (Path(args.noise_root) / n.path, f"bench/data/noise/{n.path}")
+            for n in split_noise(noises, rules, sp)
+        ]
+    test = {f"bench/data/recordings/{c.path}" for c in split_clips(clips, rules, Split.TEST)}
+    test |= {f"bench/data/noise/{n.path}" for n in split_noise(noises, rules, Split.TEST)}
+    if leaked := test & {name for _, name in files}:
+        print(f"stride: refusing to bundle test audio: {sorted(leaked)[:3]}", file=sys.stderr)
+        return 2
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(out, "w:gz") as tar:
+        for src, name in files:
+            tar.add(src, arcname=name)
+    digest = hashlib.sha256(out.read_bytes()).hexdigest()[:12]
+    mb = out.stat().st_size / 1e6
+    print(f"{len(files)} files (train + dev only), {mb:.0f} MB -> {out} (sha256 {digest})")
+    return 0
+
+
 def _cmd_bench_endpoint(args: argparse.Namespace) -> int:
     from stride.bench.clips import read_manifest
     from stride.bench.endpoint import run_endpoints, score_endpoints, summary
@@ -624,6 +663,14 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_gen.add_argument("--manifest", default="bench/data/manifests/general.jsonl")
     p_gen.add_argument("-n", type=int, default=200, help="utterances to keep")
     p_gen.set_defaults(func=_cmd_bench_general)
+    p_bun = bsub.add_parser("bundle", help="train + dev audio for training on Colab (no test)")
+    p_bun.add_argument("--out", default="bench/data/train-bundle.tar.gz")
+    p_bun.add_argument("--splits", default="bench/splits.toml")
+    p_bun.add_argument("--manifest", default=str(CLIP_MANIFEST))
+    p_bun.add_argument("--noise", default=str(NOISE_MANIFEST))
+    p_bun.add_argument("--recordings", default=str(RECORDINGS))
+    p_bun.add_argument("--noise-root", default=str(NOISE_ROOT))
+    p_bun.set_defaults(func=_cmd_bench_bundle)
     noise = bsub.add_parser("noise", help="public noise set: fetch and build")
     nsub = noise.add_subparsers(dest="noise_command", required=True)
     for name, func, text in (
