@@ -73,6 +73,8 @@ module = [
   "soxr",
   "onnxruntime",
   "soundfile",
+  "ctranslate2",
+  "ctranslate2.*",
   "transformers",
   "transformers.*",
   "peft",

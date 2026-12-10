@@ -9,6 +9,7 @@ import os
 os.environ.setdefault("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
 
 import time
+from pathlib import Path
 
 import numpy as np
 from faster_whisper import WhisperModel
@@ -21,6 +22,11 @@ def load_model(model: str, compute_type: str, cpu_threads: int = 0) -> WhisperMo
     """Use the local copy if there is one (works offline at the track); download only if not.
     ``cpu_threads=0`` lets CTranslate2 choose (the live app); the benchmark sets it per worker."""
     kw = {"device": "cpu", "compute_type": compute_type, "cpu_threads": cpu_threads}
+    local = Path("models") / model / "ct2"  # a fine-tuned model from `stride train` (ft-<run>)
+    if model.startswith("ft-"):
+        if not local.is_dir():
+            raise FileNotFoundError(f"{local}: no such fine-tuned model (run `stride train`)")
+        return WhisperModel(str(local), **kw)
     try:
         return WhisperModel(model, local_files_only=True, **kw)
     except Exception:  # not cached yet; faster-whisper raises various hub errors here
