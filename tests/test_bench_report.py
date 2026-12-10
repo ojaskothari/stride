@@ -201,3 +201,26 @@ def test_readme_figures(tmp_path: Path) -> None:
         ),
     ]
     assert all(p.read_bytes()[:4] == b"\x89PNG" for p in pngs)
+
+
+def test_false_triggers(tmp_path: Path) -> None:
+    from stride.bench.mix import MixSpec
+    from stride.bench.report import false_trigger_section, score_noise, trigger_rate
+
+    rows = [
+        MixRow(MixSpec("S05_calm_a", f"n{i}", 0.0, i), "noise", "wind", "dev", ()) for i in range(4)
+    ]
+    path = tmp_path / "r.jsonl"
+    texts = ["", "Stop.", "Thank you.", ""]
+    path.write_text(
+        "".join(
+            json.dumps({"mix": row_key(r), "text": t, "stt_s": 0.1, "audio_s": 1.0}) + "\n"
+            for r, t in zip(rows, texts, strict=True)
+        )
+    )
+    items = score_noise(path, rows)
+    assert [s.triggered for s in items] == [False, True, False, False]
+    assert trigger_rate(items, reps=50).value == pytest.approx(0.25)
+    text = false_trigger_section({"base": items}, reps=50)
+    assert "| `base` | 25.0" in text
+    assert "| 50.0 |" in text  # any words: 2 of 4

@@ -40,12 +40,13 @@ SNRS = (20.0, 10.0, 5.0, 0.0, -5.0)
 ENDPOINT_SNRS = (10.0, 0.0)
 ENDPOINT_LEAD_S = 0.5
 ENDPOINT_TAIL_S = 1.5
+NOISE_ONLY_SNRS = (10.0, 0.0)  # noise-only mixes: as loud as at these SNRs, minus the speech
 
 
 @dataclass(frozen=True)
 class MixRow:
     spec: MixSpec
-    task: str  # "asr" (what was said) | "endpoint" (when did they stop)
+    task: str  # "asr" (what was said) | "endpoint" (when did they stop) | "noise" (no speech)
     category: str | None  # noise category; None for clean
     split: str
     test_sets: tuple[str, ...]
@@ -105,10 +106,12 @@ def make_grid(
         elif a.split is Split.DEV:
             add(clip, a, "asr", Split.DEV, snrs)
             add(clip, a, "endpoint", Split.DEV, ENDPOINT_SNRS)
+            add(clip, a, "noise", Split.DEV, NOISE_ONLY_SNRS)
         else:
             add(clip, a, "asr", Split.TRAIN, snrs)
             add(clip, a, "asr", Split.TEST, snrs)
             add(clip, a, "endpoint", Split.TEST, ENDPOINT_SNRS)
+            add(clip, a, "noise", Split.TEST, NOISE_ONLY_SNRS)
         if a.split is Split.TRAIN:
             # unseen-noise endpointing, from speakers the model may have trained on
             add(clip, a, "endpoint", Split.TEST, ENDPOINT_SNRS)
@@ -144,7 +147,10 @@ def grid_summary(rows: Sequence[MixRow]) -> str:
     lines = [f"mix grid v{GRID_VERSION}: {len(rows)} mixes"]
     keys = [s.value for s in Split] + [f"test/{t.value}" for t in HeldOutSet]
     for k in keys:
-        lines.append(f"  {k:22} asr {count[(k, 'asr')]:6d}   endpoint {count[(k, 'endpoint')]:5d}")
+        lines.append(
+            f"  {k:22} asr {count[(k, 'asr')]:6d}   endpoint {count[(k, 'endpoint')]:5d}"
+            f"   noise only {count[(k, 'noise')]:5d}"
+        )
     return "\n".join(lines)
 
 
@@ -165,4 +171,4 @@ def render_row(
     if row.spec.noise_id is not None:
         n, _, nsr = read_wav(noise_root / noises[row.spec.noise_id].path)
         noise = to_16k(n, nsr)
-    return render(row.spec, to_16k(x, sr), noise)
+    return render(row.spec, to_16k(x, sr), noise, with_speech=row.task != "noise")

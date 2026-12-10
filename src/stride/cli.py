@@ -221,11 +221,13 @@ def _cmd_bench_run(args: argparse.Namespace) -> int:
 
 def _cmd_bench_report(args: argparse.Namespace) -> int:
     from stride.bench.clips import read_manifest
-    from stride.bench.report import report, score
+    from stride.bench.report import false_trigger_section, report, score, score_noise
     from stride.bench.run import select
     from stride.bench.specs import read_grid
 
-    rows = select(read_grid(Path(args.grid)), args.split, "asr")
+    grid = read_grid(Path(args.grid))
+    rows = select(grid, args.split, "asr")
+    noise_rows = select(grid, args.split, "noise")
     clips = {c.id: c for c in read_manifest(Path(args.manifest))}
     fuzzy = None
     if args.fuzzy:
@@ -236,6 +238,7 @@ def _cmd_bench_report(args: argparse.Namespace) -> int:
         known = [(p.text, p.label) for p in phrases if p.group is PhraseGroup.CORE and p.text]
         fuzzy = FuzzyParser(known, cutoff=args.fuzzy)
     configs = {}
+    noise_configs = {}
     for p in sorted(Path(args.results).glob("*.jsonl")):
         if p.name.endswith(".meta.jsonl"):
             continue
@@ -244,6 +247,12 @@ def _cmd_bench_report(args: argparse.Namespace) -> int:
             configs[p.stem] = scored
             if fuzzy is not None:
                 configs[f"{p.stem}__fuzzy{args.fuzzy:g}"] = score(p, rows, clips, fuzzy.parse)
+        if quiet := score_noise(p, noise_rows):
+            noise_configs[p.stem] = quiet
+            if fuzzy is not None:
+                noise_configs[f"{p.stem}__fuzzy{args.fuzzy:g}"] = score_noise(
+                    p, noise_rows, fuzzy.parse
+                )
     if not configs:
         print(f"stride: no {args.split} results in {args.results}", file=sys.stderr)
         return 2
@@ -264,6 +273,7 @@ def _cmd_bench_report(args: argparse.Namespace) -> int:
             f"Command accuracy vs noise level ({args.split} split)",
         )
         text = text.replace("\n## Overall", f"\n![accuracy vs SNR]({png.name})\n\n## Overall", 1)
+    text += false_trigger_section(noise_configs)
     out.write_text(text, encoding="utf-8")
     print(text)
     print(f"wrote {out}")
@@ -450,7 +460,7 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_grid.set_defaults(func=_cmd_bench_grid)
     p_lis = bsub.add_parser("listen", help="write a random sample of mixes as WAVs to listen to")
     p_lis.add_argument("-n", type=int, default=12, help="how many (default 12)")
-    p_lis.add_argument("--task", choices=["asr", "endpoint"], help="only this kind of mix")
+    p_lis.add_argument("--task", choices=["asr", "endpoint", "noise"], help="only this kind of mix")
     p_lis.add_argument("--seed", type=int, default=0)
     p_lis.add_argument("--out", default="bench/data/listen", help="default: bench/data/listen")
     p_lis.add_argument("--grid", default=str(GRID), help=f"default: {GRID}")
@@ -466,7 +476,7 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     )
     p_run.add_argument("--no-prompt", action="store_true", help="no vocabulary prompt (baseline)")
     p_run.add_argument("--split", choices=["train", "dev", "test"], default="dev")
-    p_run.add_argument("--task", choices=["asr", "endpoint"], default="asr")
+    p_run.add_argument("--task", choices=["asr", "endpoint", "noise"], default="asr")
     p_run.add_argument("--sample", type=float, default=1.0, help="fraction of clips (stable)")
     p_run.add_argument("--workers", type=int, default=4)
     p_run.add_argument("--threads", type=int, default=2, help="CPU threads per worker")

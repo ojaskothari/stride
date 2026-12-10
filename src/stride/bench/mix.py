@@ -125,8 +125,11 @@ class Mix:
         return float(20 * np.log10(self.guard_gain))
 
 
-def render(spec: MixSpec, clip: Audio, noise: Audio | None) -> Mix:
-    """Build the mix for ``spec`` from a clean 16 kHz clip and a 16 kHz noise file."""
+def render(spec: MixSpec, clip: Audio, noise: Audio | None, with_speech: bool = True) -> Mix:
+    """Build the mix for ``spec`` from a clean 16 kHz clip and a 16 kHz noise file.
+
+    ``with_speech=False`` gives the same mix minus the speech: the noise exactly as loud as in the
+    real mix, with nobody talking (false-trigger tests)."""
     start, end = speech_bounds(clip)
     lead, tail = round(spec.lead_s * SR), round(spec.tail_s * SR)
     speech = np.concatenate([np.zeros(lead), clip, np.zeros(tail)])
@@ -137,7 +140,7 @@ def render(spec: MixSpec, clip: Audio, noise: Audio | None) -> Mix:
             raise ValueError(f"{spec.id}: an SNR needs a noise file")
         seg = noise_segment(noise, spec.noise_offset, len(speech))
         g_noise = noise_gain(clip, seg, spec.snr_db)
-        out = speech + g_noise * seg
+        out = (speech if with_speech else 0.0) + g_noise * seg
     peak = float(np.max(np.abs(out))) if len(out) else 0.0
     limit = 10 ** (GUARD_DBFS / 20)
     g_guard = limit / peak if peak > limit else 1.0

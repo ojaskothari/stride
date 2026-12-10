@@ -10,6 +10,7 @@ from stride.bench.clips import ClipRecord
 from stride.bench.noise import NoiseRecord
 from stride.bench.specs import (
     ENDPOINT_SNRS,
+    NOISE_ONLY_SNRS,
     SNRS,
     MixRow,
     grid_summary,
@@ -237,3 +238,15 @@ def test_cli_grid_and_listen(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     with wave.open(str(wavs[0])) as w:
         assert w.getnframes() == 24000 + 2 * 16000  # clip + 0.5 s lead + 1.5 s tail
     assert "speech 0.7" in capsys.readouterr().out
+
+
+def test_noise_only_mixes_dev_and_test_only() -> None:
+    rows = make_grid(CLIPS, NOISES, RULES)
+    noise = [r for r in rows if r.task == "noise"]
+    assert {r.split for r in noise} == {"dev", "test"}
+    assert all(r.spec.snr_db in NOISE_ONLY_SNRS for r in noise)
+    by = Counter(r.spec.clip_id for r in noise)
+    assert by[f"{DEV}_calm_r01"] == by[f"{TEST}_calm_r01"] == 2 * len(NOISE_ONLY_SNRS)
+    assert by[f"{TRAIN}_calm_r01"] == 0
+    for r in noise:  # dev noise for dev, test noise for test
+        assert NOISE_SPLIT[r.spec.noise_id or ""].value == r.split

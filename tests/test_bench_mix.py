@@ -157,3 +157,11 @@ def test_seed_is_stable_across_runs() -> None:
     assert (
         seed_for("x") == 0x44B026B74216712D
     )  # pinned: changing it would silently change every mix
+
+
+def test_noise_only_is_the_mix_minus_the_speech() -> None:
+    clip, noise = _clip(), _noise()
+    spec = MixSpec("c", "n", 0.0, noise_offset=99)
+    full, quiet = render(spec, clip, noise), render(spec, clip, noise, with_speech=False)
+    assert quiet.noise_gain == full.noise_gain  # same loudness as in the real mix
+    assert np.allclose(quiet.audio / quiet.guard_gain, full.audio / full.guard_gain - clip)

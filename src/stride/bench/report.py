@@ -26,7 +26,7 @@ from stride.bench.score import (
     word_errors,
 )
 from stride.bench.specs import MixRow
-from stride.intent import Intent, parse
+from stride.intent import Intent, IntentKind, parse
 
 
 @dataclass(frozen=True)
@@ -233,3 +233,84 @@ def report(
                 rows.append([name, pct(accuracy(sel, reps)), str(len({s.clip_id for s in sel}))])
         out.append(table(["subset", "command acc.", "clips"], rows))
     return "\n".join(out) + "\n"
+
+
+# --- noise only: false triggers ---------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class NoiseScored:
+    """A noise-only mix: nobody spoke, so any command is a false trigger."""
+
+    mix: str
+    noise_id: str
+    category: str
+    snr: float
+    triggered: bool  # the transcript parsed to a command
+    words: bool  # Whisper wrote anything at all
+
+
+def score_noise(
+    results_path: Path,
+    rows: Sequence[MixRow],
+    parser: Callable[[str], Intent] = parse,
+) -> list[NoiseScored]:
+    by_key = {row_key(r): r for r in rows if r.task == "noise"}
+    out = []
+    for key, res in read_results(results_path).items():
+        row = by_key.get(key)
+        if row is None or row.spec.noise_id is None or row.spec.snr_db is None:
+            continue
+        text = res["text"].strip()
+        out.append(
+            NoiseScored(
+                mix=key,
+                noise_id=row.spec.noise_id,
+                category=row.category or "?",
+                snr=row.spec.snr_db,
+                triggered=parser(text).kind is not IntentKind.UNKNOWN,
+                words=bool(text),
+            )
+        )
+    return out
+
+
+def trigger_rate(items: Sequence[NoiseScored], reps: int = 2000) -> Estimate:
+    """Share of noise-only mixes that issued a command, resampling noise recordings."""
+    return bootstrap([float(s.triggered) for s in items], [s.noise_id for s in items], reps=reps)
+
+
+def false_trigger_section(configs: dict[str, list[NoiseScored]], reps: int = 2000) -> str:
+    """Markdown: false-trigger rate per config, overall and by noise type."""
+    if not configs:
+        return ""
+    cats = sorted({s.category for items in configs.values() for s in items})
+    head = ["config", "false triggers", "any words", *cats, "mixes"]
+    rows = []
+    for key, items in configs.items():
+        g: dict[str, list[NoiseScored]] = defaultdict(list)
+        for s in items:
+            g[s.category].append(s)
+        words = sum(s.words for s in items) / len(items)
+        rate = [f"{100 * sum(s.triggered for s in g[c]) / max(1, len(g[c])):.1f}" for c in cats]
+        rows.append(
+            [
+                f"`{key}`",
+                pct(trigger_rate(items, reps)),
+                f"{100 * words:.1f}",
+                *rate,
+                str(len(items)),
+            ]
+        )
+    return "\n".join(
+        [
+            "",
+            "## Noise only: false triggers",
+            "",
+            "Each mix is a real benchmark mix minus the speech (noise as loud as at +10 and 0 dB, "
+            "nobody talking). A false trigger is a transcript that parses to a command. "
+            "Intervals resample noise recordings.",
+            "",
+            table(head, rows),
+        ]
+    )
