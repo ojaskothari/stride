@@ -112,7 +112,8 @@ def _cmd_train(args: argparse.Namespace) -> int:
         print(f"replay: {len(replay)} general-speech utterances, p={args.p_replay}")
     sampler = Sampler(tc, ta, tn, tna, data, replay)
     dc, da, dn, dna = load(Split.DEV)
-    dev_sampler = Sampler(dc, da, dn, dna, dc_replace(data, seed="dev-monitor"))
+    # dev loss tracks commands only: replay would blur the signal (and has no dev pool)
+    dev_sampler = Sampler(dc, da, dn, dna, dc_replace(data, seed="dev-monitor", p_replay=0.0))
     dev = [dev_sampler.example(i) for i in range(args.dev_examples)]
     print(
         f"train: {len(tc)} clips, {len(tn)} noise files · dev monitor: {len(dev)} examples "
