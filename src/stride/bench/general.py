@@ -1,0 +1,99 @@
+"""General speech for the forgetting check (M5): a fixed sample of LibriSpeech test-clean.
+
+A model fine-tuned on 45 workout phrases can get worse at everything else ("catastrophic
+forgetting"). Word error rate on ordinary read English, before and after fine-tuning, measures
+that. Only a seeded sample is kept (16 kHz WAVs plus a committed manifest); the rest of the
+download is deleted.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+from collections.abc import Callable, Sequence
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+import numpy as np
+
+from stride.bench.mix import seed_for, to_16k
+from stride.bench.noise import Source, fetch
+
+LIBRISPEECH = Source(
+    name="librispeech-test-clean",
+    url="https://www.openslr.org/resources/12/test-clean.tar.gz",
+    kind="tar.gz",
+    checksum="sha256:39fde525e59672dc6d1551919b1478f724438a95aa55f874b576be21967e6c23",
+    license="CC BY 4.0",
+    attribution="V. Panayotov, G. Chen, D. Povey, S. Khudanpur. LibriSpeech. ICASSP 2015",
+    include=("*.flac", "*.trans.txt"),
+)
+SAMPLE = 200
+MAX_SECONDS = 20.0  # Whisper's window is 30 s; keep well inside it
+SEED = "general-v1"
+
+
+@dataclass(frozen=True)
+class Utterance:
+    id: str  # LibriSpeech id: speaker-chapter-index
+    text: str  # reference transcript (upper case, no punctuation, as LibriSpeech ships it)
+    path: str  # relative to the general-speech root
+    seconds: float
+    sha256: str
+
+
+def transcripts(root: Path) -> dict[str, tuple[str, Path]]:
+    """id -> (text, flac path) for every utterance under ``root``."""
+    out = {}
+    for t in sorted(root.rglob("*.trans.txt")):
+        for line in t.read_text(encoding="utf-8").splitlines():
+            uid, _, text = line.partition(" ")
+            if text:
+                out[uid] = (text, t.parent / f"{uid}.flac")
+    return out
+
+
+def choose(ids: Sequence[str], n: int, seed: str = SEED) -> list[str]:
+    """A stable order over ids (hash, not position), so the sample never depends on file order."""
+    return sorted(ids, key=lambda i: seed_for(seed, i))[: max(0, n)]
+
+
+def build(
+    root: Path,
+    manifest: Path,
+    n: int = SAMPLE,
+    download: Callable[[Source, Path], tuple[str, int]] = fetch,
+) -> list[Utterance]:
+    """Download LibriSpeech test-clean, keep ``n`` utterances as 16 kHz WAVs, write the manifest."""
+    import soundfile as sf
+
+    src_dir = root / "_src"
+    checksum, files = download(LIBRISPEECH, src_dir)
+    print(f"{LIBRISPEECH.name}: {files} files, {checksum}")
+    found = transcripts(src_dir / LIBRISPEECH.name)
+    kept: list[Utterance] = []
+    for uid in choose(list(found), len(found)):
+        if len(kept) == n:
+            break
+        text, flac = found[uid]
+        x, sr = sf.read(flac, dtype="float32")
+        if len(x) / sr > MAX_SECONDS:
+            continue
+        y = to_16k(np.asarray(x, dtype=np.float64), sr)
+        rel = f"{uid}.wav"
+        sf.write(root / rel, y, 16_000, subtype="PCM_16")
+        digest = hashlib.sha256((root / rel).read_bytes()).hexdigest()
+        kept.append(Utterance(uid, text, rel, round(len(y) / 16_000, 3), digest))
+    shutil.rmtree(src_dir, ignore_errors=True)
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text("".join(json.dumps(asdict(u)) + "\n" for u in kept), encoding="utf-8")
+    return kept
+
+
+def read_manifest(path: Path) -> list[Utterance]:
+    return [
+        Utterance(**json.loads(line))
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]

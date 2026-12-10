@@ -363,6 +363,15 @@ def _cmd_bench_figures(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_bench_general(args: argparse.Namespace) -> int:
+    from stride.bench.general import build
+
+    kept = build(Path(args.root), Path(args.manifest), args.n)
+    minutes = sum(u.seconds for u in kept) / 60
+    print(f"kept {len(kept)} utterances ({minutes:.1f} min) -> {args.manifest}")
+    return 0
+
+
 def _cmd_bench_endpoint(args: argparse.Namespace) -> int:
     from stride.bench.clips import read_manifest
     from stride.bench.endpoint import run_endpoints, score_endpoints, summary
@@ -533,6 +542,11 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_fig.add_argument("--grid", default=str(GRID))
     p_fig.add_argument("--manifest", default=str(CLIP_MANIFEST))
     p_fig.set_defaults(func=_cmd_bench_figures)
+    p_gen = bsub.add_parser("general", help="general speech for the forgetting check (M5)")
+    p_gen.add_argument("--root", default="bench/data/general")
+    p_gen.add_argument("--manifest", default="bench/data/manifests/general.jsonl")
+    p_gen.add_argument("-n", type=int, default=200, help="utterances to keep")
+    p_gen.set_defaults(func=_cmd_bench_general)
     noise = bsub.add_parser("noise", help="public noise set: fetch and build")
     nsub = noise.add_subparsers(dest="noise_command", required=True)
     for name, func, text in (

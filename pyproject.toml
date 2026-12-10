@@ -37,6 +37,9 @@ enhance = [
   "torch>=2.0",
   "torchaudio>=2.0",
 ]
+# Fine-tuning Whisper (M5): LoRA adapters on the Hugging Face model, converted back to
+# CTranslate2 for faster-whisper. Not needed to run the app.
+train = ["transformers>=5.0", "peft>=0.17", "accelerate>=1.0", "torch>=2.0", "numpy>=1.26", "soxr>=0.3"]
 
 [project.scripts]
 stride = "stride.cli:main"
@@ -69,6 +72,12 @@ module = [
   "faster_whisper.*",
   "soxr",
   "onnxruntime",
+  "soundfile",
+  "transformers",
+  "transformers.*",
+  "peft",
+  "peft.*",
+  "accelerate",
   "whisper_normalizer",
   "whisper_normalizer.*",
   "matplotlib",
