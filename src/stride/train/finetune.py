@@ -88,9 +88,14 @@ def train(
     dev: Sequence[Example],
     out: Path,
     data_version: dict[str, str],
-    progress: Callable[[str], None] = print,
+    progress: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Train, merge, convert to ``out/ct2``; returns the run record (also ``out/run.json``)."""
+    if progress is None:
+
+        def progress(msg: str) -> None:
+            print(msg, flush=True)  # shown live even when output goes to a pipe (Colab)
+
     import torch
     from peft import LoraConfig, get_peft_model
     from transformers import WhisperForConditionalGeneration, WhisperProcessor
