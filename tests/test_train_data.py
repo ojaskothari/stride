@@ -112,3 +112,31 @@ def test_target_text() -> None:
     assert target_text("how much time left?") == "How much time left?"
     assert target_text("8 by 300, 90 rest") == "8 by 300, 90 rest."
     assert target_text("  ") == ""
+
+
+def test_replay_mixes_in_general_speech_without_changing_command_examples() -> None:
+    import pytest
+
+    base = _sampler()
+    pool = [
+        ("HE GAVE WAY TO THE OTHERS", np.zeros(16000)),
+        ("AND THE DEATH OF WHICH", np.zeros(8000)),
+    ]
+    s = Sampler(
+        base.clips,
+        base.audio,
+        [n for f in base.by_cat.values() for n in f],
+        base.noise_audio,
+        DataConfig(p_replay=0.3),
+        pool,
+    )
+    ex = [s.example(i) for i in range(1000)]
+    replays = [e for e in ex if e.clip_id is None]  # every command example has its clip
+    assert 0.25 < len(replays) / len(ex) < 0.35
+    assert {e.text for e in replays} <= {"He gave way to the others.", "And the death of which."}
+    for i in range(200):  # command examples are exactly what they were without replay
+        e = s.example(i)
+        if e.clip_id is not None:
+            assert e.text == base.example(i).text
+    with pytest.raises(ValueError, match="replay pool"):
+        Sampler(base.clips, base.audio, [], base.noise_audio, DataConfig(p_replay=0.3))

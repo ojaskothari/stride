@@ -31,6 +31,18 @@ LIBRISPEECH = Source(
     attribution="V. Panayotov, G. Chen, D. Povey, S. Khudanpur. LibriSpeech. ICASSP 2015",
     include=("*.flac", "*.trans.txt"),
 )
+# Replay speech for training (M5 run 2+): different speakers and sentences from test-clean,
+# which stays the forgetting check.
+LIBRISPEECH_DEV = Source(
+    name="librispeech-dev-clean",
+    url="https://www.openslr.org/resources/12/dev-clean.tar.gz",
+    kind="tar.gz",
+    checksum="sha256:76f87d090650617fca0cac8f88b9416e0ebf80350acb97b343a85fa903728ab3",
+    license="CC BY 4.0",
+    attribution=LIBRISPEECH.attribution,
+    include=("*.flac", "*.trans.txt"),
+)
+SOURCES = {"test-clean": LIBRISPEECH, "dev-clean": LIBRISPEECH_DEV}
 SAMPLE = 200
 MAX_SECONDS = 20.0  # Whisper's window is 30 s; keep well inside it
 SEED = "general-v1"
@@ -66,19 +78,23 @@ def build(
     manifest: Path,
     n: int = SAMPLE,
     download: Callable[[Source, Path], tuple[str, int]] = fetch,
+    source: Source = LIBRISPEECH,
+    exclude: frozenset[str] = frozenset(),  # transcripts to skip (the forgetting check's)
 ) -> list[Utterance]:
     """Download LibriSpeech test-clean, keep ``n`` utterances as 16 kHz WAVs, write the manifest."""
     import soundfile as sf
 
     src_dir = root / "_src"
-    checksum, files = download(LIBRISPEECH, src_dir)
-    print(f"{LIBRISPEECH.name}: {files} files, {checksum}")
-    found = transcripts(src_dir / LIBRISPEECH.name)
+    checksum, files = download(source, src_dir)
+    print(f"{source.name}: {files} files, {checksum}")
+    found = transcripts(src_dir / source.name)
     kept: list[Utterance] = []
     for uid in choose(list(found), len(found)):
         if len(kept) == n:
             break
         text, flac = found[uid]
+        if text in exclude:
+            continue
         x, sr = sf.read(flac, dtype="float32")
         if len(x) / sr > MAX_SECONDS:
             continue

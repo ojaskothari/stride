@@ -86,7 +86,7 @@ def _cmd_train(args: argparse.Namespace) -> int:
             naudio[n.id] = to_16k(x, sr)
         return cs, audio, ns, naudio
 
-    data = DataConfig(seed=args.data_seed, p_noise_only=args.p_noise_only)
+    data = DataConfig(seed=args.data_seed, p_noise_only=args.p_noise_only, p_replay=args.p_replay)
     cfg = TrainConfig(
         model=args.model,
         rank=args.rank,
@@ -100,7 +100,17 @@ def _cmd_train(args: argparse.Namespace) -> int:
         data=data,
     )
     tc, ta, tn, tna = load(Split.TRAIN)
-    sampler = Sampler(tc, ta, tn, tna, data)
+    replay: list[tuple[str, Audio]] = []
+    if args.p_replay > 0:
+        import soundfile as sf
+
+        from stride.bench.general import read_manifest as read_general
+
+        for u in read_general(Path(args.replay_manifest)):
+            x, _ = sf.read(Path(args.replay_root) / u.path, dtype="float64")
+            replay.append((u.text, x))
+        print(f"replay: {len(replay)} general-speech utterances, p={args.p_replay}")
+    sampler = Sampler(tc, ta, tn, tna, data, replay)
     dc, da, dn, dna = load(Split.DEV)
     dev_sampler = Sampler(dc, da, dn, dna, dc_replace(data, seed="dev-monitor"))
     dev = [dev_sampler.example(i) for i in range(args.dev_examples)]
@@ -117,6 +127,8 @@ def _cmd_train(args: argparse.Namespace) -> int:
         "noise": sha(args.noise),
         "splits": sha(args.splits),
     }
+    if replay:
+        version["replay"] = sha(args.replay_manifest)
     name = args.name if args.name.startswith("ft-") else f"ft-{args.name}"
     out = MODELS_DIR / name
     if out.exists() and not args.force:
@@ -461,7 +473,15 @@ def _cmd_bench_general(args: argparse.Namespace) -> int:
             e = general_wer(utts, out)
             print(f"{name:24s} WER {100 * e.value:.1f}% ({100 * e.low:.1f} to {100 * e.high:.1f})")
         return 0
-    kept = build(Path(args.root), Path(args.manifest), args.n)
+    from stride.bench.general import SOURCES
+
+    exclude: frozenset[str] = frozenset()
+    check = Path("bench/data/manifests/general.jsonl")
+    if args.source == "dev-clean" and check.exists():  # never train on a forgetting-check sentence
+        exclude = frozenset(u.text for u in read_manifest(check))
+    kept = build(
+        Path(args.root), Path(args.manifest), args.n, source=SOURCES[args.source], exclude=exclude
+    )
     minutes = sum(u.seconds for u in kept) / 60
     print(f"kept {len(kept)} utterances ({minutes:.1f} min) -> {args.manifest}")
     return 0
@@ -685,6 +705,12 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_gen.add_argument("--root", default="bench/data/general")
     p_gen.add_argument("--manifest", default="bench/data/manifests/general.jsonl")
     p_gen.add_argument("-n", type=int, default=200, help="utterances to keep")
+    p_gen.add_argument(
+        "--source",
+        choices=["test-clean", "dev-clean"],
+        default="test-clean",
+        help="test-clean: the forgetting check; dev-clean: replay speech for training",
+    )
     p_gen.add_argument("--stt", nargs="+", help="score these models instead (WER, no prompt)")
     p_gen.add_argument("--results", default=str(RESULTS / "general"))
     p_gen.add_argument("--threads", type=int, default=2)
@@ -744,6 +770,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_tr.add_argument("--lr", type=float, default=1e-3)
     p_tr.add_argument("--rank", type=int, default=16, help="LoRA rank (alpha = 2 x rank)")
     p_tr.add_argument("--p-noise-only", type=float, default=0.1)
+    p_tr.add_argument("--p-replay", type=float, default=0.0, help="share of general speech")
+    p_tr.add_argument("--replay-manifest", default="bench/data/manifests/replay.jsonl")
+    p_tr.add_argument("--replay-root", default="bench/data/replay")
     p_tr.add_argument("--seed", type=int, default=0)
     p_tr.add_argument("--data-seed", default="m5")
     p_tr.add_argument("--eval-every", type=int, default=100)

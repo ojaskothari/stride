@@ -48,6 +48,7 @@ CLAUDE.md
 bench/data/manifests/mixes.jsonl
 bench/data/listen/
 bench/data/general/
+bench/data/replay/
 # benchmark transcripts; summaries go in the report
 bench/data/results/
 bench/data/train-bundle.tar.gz
