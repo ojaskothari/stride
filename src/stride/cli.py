@@ -488,6 +488,21 @@ def _cmd_bench_general(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_bench_natural(args: argparse.Namespace) -> int:
+    """Measure the natural post-rep clips and write their manifest (always test; see the labels)."""
+    from stride.bench.natural import NaturalError, build, write_manifest
+
+    try:
+        clips = build(Path(args.labels), Path(args.root))
+    except NaturalError as e:
+        print(f"stride: {e}", file=sys.stderr)
+        return 2
+    write_manifest(clips, Path(args.manifest))
+    seconds = sum(c.seconds for c in clips)
+    print(f"{len(clips)} natural post-rep clips ({seconds:.0f} s) -> {args.manifest}")
+    return 0
+
+
 def _cmd_bench_bundle(args: argparse.Namespace) -> int:
     """Train + dev audio for training elsewhere (Colab). Test audio never leaves this machine."""
     import hashlib
@@ -716,6 +731,11 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_gen.add_argument("--results", default=str(RESULTS / "general"))
     p_gen.add_argument("--threads", type=int, default=2)
     p_gen.set_defaults(func=_cmd_bench_general)
+    p_nat = bsub.add_parser("natural", help="natural post-rep clips (always test) -> manifest")
+    p_nat.add_argument("--labels", default="bench/natural_labels.toml")
+    p_nat.add_argument("--root", default="bench/data/natural")
+    p_nat.add_argument("--manifest", default="bench/data/manifests/natural.jsonl")
+    p_nat.set_defaults(func=_cmd_bench_natural)
     p_bun = bsub.add_parser("bundle", help="train + dev audio for training on Colab (no test)")
     p_bun.add_argument("--out", default="bench/data/train-bundle.tar.gz")
     p_bun.add_argument("--splits", default="bench/splits.toml")

@@ -1,0 +1,56 @@
+# Natural post-rep speech: the author's own words right after hard reps, said however they came out
+# (no prompt, no script), recorded with iPhone Voice Memos before the recording app existed.
+#
+# ALWAYS TEST, never trained on, never used to tune anything: every phrasing here is the speaker's
+# own (the frozen split rules already make any unscripted phrasing a test set). Kept out of the main
+# clip manifest so the frozen M4/M5 grids and the training bundle never see it.
+#
+# `said` is what the author says they said, from listening; never from a model's transcript.
+# Labels: intent + slots exactly as stride.intent.Intent. Speech stride shouldn't act on (a question
+# it has no command for) is labeled unknown, so a hallucinated command counts as an error.
+# Audio (gitignored): bench/data/natural/<file>, 16-bit WAV converted from the original .m4a.
+
+version = 1
+speaker = "S01"
+# Several workouts, treated as one batch (author's call, 2026-12-13): the set is test-only either
+# way, so the session id only names it.
+session = "voice-memos-2026-12"
+device = "iphone_voice_memos"
+
+[[clip]]
+id = "S01_natural_m07"
+said = "start my rest"
+intent = { kind = "start_rest" }
+
+[[clip]]
+id = "S01_natural_m08"
+said = "how much time do i have left"
+intent = { kind = "status" }
+
+[[clip]]
+id = "S01_natural_m09"
+said = "how fast was that last rep"
+intent = { kind = "unknown" }
+note = "no last-split command yet; a feature request said naturally after a rep"
+
+[[clip]]
+id = "S01_natural_m10"
+said = "am i done with my workout?"
+intent = { kind = "unknown" }
+note = "a real question (how far through the plan am I), not an instruction to end it"
+
+[[clip]]
+id = "S01_natural_m11"
+said = "end my rest"
+intent = { kind = "stop" }
+
+[[clip]]
+id = "S01_natural_m12"
+said = "start my next rep"
+intent = { kind = "go" }
+
+[[clip]]
+id = "S01_natural_m14"
+said = "hello i just finished my first rep, start my rest"
+intent = { kind = "done" }
+note = "author: should log the rep (split saved, planned rest starts)"

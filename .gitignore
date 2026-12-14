@@ -49,6 +49,7 @@ bench/data/manifests/mixes.jsonl
 bench/data/listen/
 bench/data/general/
 bench/data/replay/
+bench/data/natural/
 # benchmark transcripts; summaries go in the report
 bench/data/results/
 bench/data/train-bundle.tar.gz
