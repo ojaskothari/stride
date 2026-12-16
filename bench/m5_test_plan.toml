@@ -1,0 +1,43 @@
+# M5 final exam: frozen 2026-12-16, after dev results and BEFORE any M5 model touched test audio.
+# Committed before the test runs start, so the history shows the plan came first. Nothing here
+# changes after a test result exists. Test is run once; its numbers are reported whatever they are.
+#
+# Chosen on dev: ft-base-r16-replay passed all five ship rules there (dev report, 2026-12-16).
+# Ship rule (fixed before training): beats the shipped setup on test with the 95% interval of the
+# paired difference above zero; no worse in quiet; no more false triggers on noise-only audio;
+# general-speech WER at most 2 points worse than base.en; meets the < 1 s latency target.
+
+version = 1
+split = "test"
+tasks = ["asr", "noise"]  # command accuracy + WER; false triggers on noise-only mixes
+fuzzy = 0.7               # scored with and without the shipped fuzzy fallback
+natural = true            # also the 7 natural post-rep clips (bench/natural_labels.toml), n=7, no CI
+
+# Run order = priority; if the runs are stopped early, earlier entries are complete.
+[[setup]]
+name = "shipped"
+stt = "base.en"
+enhance = "none"
+allow_blank = false
+why = "the current default: base.en + vocabulary prompt (+ fuzzy 0.7)"
+
+[[setup]]
+name = "fine-tuned (run 2)"
+stt = "ft-base-r16-replay"
+enhance = "none"
+allow_blank = true
+why = "the ship candidate"
+
+[[setup]]
+name = "fine-tuned + suppression"
+stt = "ft-base-r16-replay"
+enhance = "deepfilternet"
+allow_blank = true
+why = "does input-side cleanup compound with the model-side fix? (brief, section 6)"
+
+[[setup]]
+name = "fine-tuned (run 1, failed)"
+stt = "ft-base-r16"
+enhance = "none"
+allow_blank = true
+why = "on record: failed the forgetting rule on dev (81% general WER); not a ship candidate"

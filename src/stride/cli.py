@@ -488,10 +488,42 @@ def _cmd_bench_general(args: argparse.Namespace) -> int:
     return 0
 
 
+def _score_natural(args: argparse.Namespace) -> int:
+    from stride.bench.natural import load_16k, read_manifest, score
+    from stride.bench.phrases import PhraseGroup, load_phrases
+    from stride.enhance import load_enhancer
+    from stride.intent import parse
+    from stride.intent.fuzzy import FuzzyParser
+    from stride.stt.whisper import WhisperTranscriber
+
+    clips = read_manifest(Path(args.manifest))
+    root = Path(args.root)
+    enhancer = load_enhancer(args.enhance)
+    stt = WhisperTranscriber(args.stt, "int8", True, 5, cpu_threads=4, allow_blank=args.allow_blank)
+    texts = {c.id: stt.transcribe(enhancer.enhance(load_16k(c, root))).text for c in clips}
+    parser = parse
+    if args.fuzzy:
+        _, phrases = load_phrases(Path("bench/phrases.toml"))
+        known = [(p.text, p.label) for p in phrases if p.group is PhraseGroup.CORE and p.text]
+        parser = FuzzyParser(known, cutoff=args.fuzzy).parse
+    s, rows = score(clips, texts, parser)
+    key = f"{args.stt}__{args.enhance}" + ("__blank" if args.allow_blank else "")
+    key += f"__fuzzy{args.fuzzy}" if args.fuzzy else ""
+    out = Path(args.results) / f"{key}.jsonl"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    for r in rows:
+        print(f"  {'ok ' if r['correct'] else 'ERR'} {r['said']!r:56} heard {r['heard']!r}")
+    print(f"{key}: {s.correct}/{s.n} commands right, WER {100 * s.wer:.1f}% (n={s.n}: no CI)")
+    return 0
+
+
 def _cmd_bench_natural(args: argparse.Namespace) -> int:
     """Measure the natural post-rep clips and write their manifest (always test; see the labels)."""
     from stride.bench.natural import NaturalError, build, write_manifest
 
+    if args.stt:
+        return _score_natural(args)
     try:
         clips = build(Path(args.labels), Path(args.root))
     except NaturalError as e:
@@ -735,6 +767,11 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_nat.add_argument("--labels", default="bench/natural_labels.toml")
     p_nat.add_argument("--root", default="bench/data/natural")
     p_nat.add_argument("--manifest", default="bench/data/manifests/natural.jsonl")
+    p_nat.add_argument("--stt", help="score this model on the clips instead (prompt, beam 5)")
+    p_nat.add_argument("--enhance", default="none")
+    p_nat.add_argument("--allow-blank", action="store_true")
+    p_nat.add_argument("--fuzzy", type=float, help="fuzzy fallback cutoff (shipped: 0.7)")
+    p_nat.add_argument("--results", default=str(RESULTS / "natural"))
     p_nat.set_defaults(func=_cmd_bench_natural)
     p_bun = bsub.add_parser("bundle", help="train + dev audio for training on Colab (no test)")
     p_bun.add_argument("--out", default="bench/data/train-bundle.tar.gz")

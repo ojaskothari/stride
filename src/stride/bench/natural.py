@@ -12,12 +12,18 @@ import hashlib
 import json
 import tomllib
 import wave
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import numpy.typing as npt
+
 from stride.bench.clips import read_wav
-from stride.bench.score import label_intent
+from stride.bench.mix import to_16k
+from stride.bench.score import command_correct, label_intent, word_errors
+from stride.intent import Intent
 
 
 class NaturalError(ValueError):
@@ -102,3 +108,42 @@ def write_manifest(clips: list[NaturalClip], path: Path) -> None:
 def read_manifest(path: Path) -> list[NaturalClip]:
     lines = path.read_text(encoding="utf-8").splitlines()
     return [NaturalClip(**json.loads(line)) for line in lines if line.strip()]
+
+
+# --- scoring ------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class NaturalScore:
+    correct: int
+    n: int
+    word_errors: int
+    words: int
+
+    @property
+    def accuracy(self) -> float:
+        return self.correct / self.n if self.n else float("nan")
+
+    @property
+    def wer(self) -> float:
+        return self.word_errors / self.words if self.words else float("nan")
+
+
+def score(
+    clips: list[NaturalClip], texts: dict[str, str], parser: Callable[[str], Intent]
+) -> tuple[NaturalScore, list[dict[str, Any]]]:
+    """Command accuracy over every clip (a non-command must parse to UNKNOWN) and corpus WER
+    against what the speaker said. Too few clips for an interval: report the count with it."""
+    rows, correct, errs, words = [], 0, 0, 0
+    for c in clips:
+        text = texts[c.id]
+        ok = command_correct(c.intent, text, parser)
+        e, w = word_errors(c.said, text)
+        correct, errs, words = correct + ok, errs + e, words + w
+        rows.append({"id": c.id, "said": c.said, "heard": text, "correct": ok})
+    return NaturalScore(correct, len(clips), errs, words), rows
+
+
+def load_16k(clip: NaturalClip, root: Path) -> npt.NDArray[np.float32]:
+    x, _, sr = read_wav(root / clip.path)
+    return to_16k(x, sr).astype(np.float32)

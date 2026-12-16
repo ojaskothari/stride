@@ -84,3 +84,25 @@ def test_real_labels_file_is_valid() -> None:
     labels = load_labels(Path("bench/natural_labels.toml"))
     assert labels
     assert all(lab["speaker"] == "S01" for lab in labels)
+
+
+def test_score_counts_non_commands_and_wer() -> None:
+    from stride.bench.natural import NaturalClip, score
+    from stride.intent import parse
+
+    def clip(cid: str, said: str, kind: str) -> NaturalClip:
+        return NaturalClip(
+            cid, "S01", "s", "d", said, {"kind": kind}, None, f"{cid}.wav", "", 1.0, 16000
+        )
+
+    clips = [
+        clip("a", "start my rest", "start_rest"),
+        clip("b", "how fast was that last rep", "unknown"),
+        clip("c", "end my rest", "stop"),
+    ]
+    heard = {"a": "Start my rest.", "b": "Stop.", "c": "End my rest."}
+    s, rows = score(clips, heard, parse)
+    assert [r["correct"] for r in rows] == [True, False, True]
+    assert s.n == 3
+    assert s.words == 3 + 6 + 3
+    assert s.word_errors == 0 + 6 + 0
