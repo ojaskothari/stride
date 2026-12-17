@@ -171,8 +171,22 @@ def _finish(fig: Any, out: Path, title: str, note: str, top: float = 0.86) -> Pa
     return out
 
 
+CURVE_NOTE = (
+    "Held-out test set, commands as designed, 5 noise types. Bands: 95% intervals over clips."
+)
+EFFECTS_NOTE = (
+    "Held-out test set, commands as designed. Paired against base.en with the prompt; "
+    "black lines: 95% intervals."
+)
+
+
 def noise_curve(
-    lines: Sequence[tuple[str, Sequence[Scored]]], out: Path, title: str, reps: int = 1000
+    lines: Sequence[tuple[str, Sequence[Scored]]],
+    out: Path,
+    title: str,
+    reps: int = 1000,
+    note: str = CURVE_NOTE,
+    label_at: Sequence[int] = (0, len(SNR_ORDER) - 1),
 ) -> Path:
     """Accuracy from quiet to loud noise, one line per pipeline (first = stride, drawn on top)."""
     import matplotlib
@@ -191,7 +205,7 @@ def noise_curve(
             xs, [100 * e.low for e in est], [100 * e.high for e in est], color=c, alpha=0.12, lw=0
         )
         ax.plot(xs, y, color=c, lw=2, marker=mk, ms=6, mec="white", mew=1.2, zorder=3)
-        for x in (0, len(xs) - 1):
+        for x in label_at:
             ax.annotate(
                 f"{y[x]:.0f}%",
                 (xs[x], y[x]),
@@ -225,12 +239,14 @@ def noise_curve(
         fig,
         out,
         title,
-        "Held-out test set, commands as designed, 5 noise types. Bands: 95% intervals over clips.",
+        note,
         top=0.93,
     )
 
 
-def effects(rows: Sequence[tuple[str, Any]], out: Path, title: str) -> Path:
+def effects(
+    rows: Sequence[tuple[str, Any]], out: Path, title: str, note: str = EFFECTS_NOTE
+) -> Path:
     """Paired accuracy change of each choice, in points, with its 95% interval.
     ``rows`` holds (label, Estimate of the difference as a fraction)."""
     import matplotlib
@@ -266,8 +282,7 @@ def effects(rows: Sequence[tuple[str, Any]], out: Path, title: str) -> Path:
         fig,
         out,
         title,
-        "Held-out test set, commands as designed. Paired against base.en with the prompt; "
-        "black lines: 95% intervals.",
+        note,
         top=0.97,
     )
 

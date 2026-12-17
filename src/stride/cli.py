@@ -455,6 +455,66 @@ def _cmd_bench_figures(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_bench_finetune_figures(args: argparse.Namespace) -> int:
+    """M5 charts: the fine-tuned model against stride before fine-tuning, on the test set."""
+    from stride.bench.charts import effects, noise_curve
+    from stride.bench.clips import read_manifest
+    from stride.bench.report import Scored, paired_vs, score
+    from stride.bench.run import select
+    from stride.bench.score import Estimate
+    from stride.bench.specs import read_grid
+    from stride.intent.fuzzy import FuzzyParser
+    from stride.intent.known import KNOWN_PHRASES
+
+    clips = {c.id: c for c in read_manifest(Path(args.manifest))}
+    rows = select(read_grid(Path(args.grid)), "test", "asr")
+    fuzzy = FuzzyParser(KNOWN_PHRASES, cutoff=args.fuzzy).parse
+
+    def load(key: str) -> list[Scored]:
+        path = Path(args.results) / f"{key}.jsonl"
+        if not path.exists():
+            raise SystemExit(f"stride: missing {path}; run `stride bench run --split test` first")
+        return score(path, rows, clips, fuzzy)
+
+    before, after = load(args.baseline), load(args.finetuned)
+    core = [s for s in before if s.group == "core"], [s for s in after if s.group == "core"]
+    out = Path(args.out)
+    noise_curve(
+        [("fine-tuned (stride's default now)", core[1]), ("before fine-tuning", core[0])],
+        out / "test_finetune_curve.png",
+        "Fine-tuning Whisper for workout noise",
+        note="Held-out test set, commands as designed, 6 noise types (one a real caf\u00e9). "
+        "Both: prompt + fuzzy match. Bands: 95% intervals.",
+        label_at=(4, 5),  # the gap is at the loud end; in quiet the lines overlap
+    )
+
+    def diff(keep: Callable[[Scored], bool]) -> Estimate:
+        e = paired_vs([s for s in before if keep(s)], [s for s in after if keep(s)])
+        if e is None:
+            raise SystemExit("stride: no shared mixes to compare")
+        return e
+
+    effects(
+        [
+            ("all held-out test clips", diff(lambda s: True)),
+            ("commands as designed", diff(lambda s: s.group == "core")),
+            ("speakers it never heard", diff(lambda s: "unseen_speaker" in s.test_sets)),
+            ("noise it never heard", diff(lambda s: "unseen_noise" in s.test_sets)),
+            ("people's own words", diff(lambda s: s.group == "own_words")),
+            ("held-out phrasings", diff(lambda s: s.group == "heldout")),
+            ("loudest noise (\u22125 dB)", diff(lambda s: s.snr == -5.0)),
+            ("quiet", diff(lambda s: s.snr is None)),
+        ],
+        out / "test_finetune_gains.png",
+        "What fine-tuning changed, by test set",
+        note="Held-out test set. Fine-tuned vs stock base.en, both with prompt + fuzzy match. "
+        "Paired; black lines: 95% intervals.",
+    )
+    for name in ("curve", "gains"):
+        print(f"wrote {out / f'test_finetune_{name}.png'}")
+    return 0
+
+
 def _text_of(stt: Any, audio: Any) -> str:
     return str(stt.transcribe(audio).text)
 
@@ -749,6 +809,15 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_fig.add_argument("--grid", default=str(GRID))
     p_fig.add_argument("--manifest", default=str(CLIP_MANIFEST))
     p_fig.set_defaults(func=_cmd_bench_figures)
+    p_ftf = bsub.add_parser("finetune-figures", help="M5 charts: fine-tuned vs before (test)")
+    p_ftf.add_argument("--finetuned", default="ft-base-r16-replay__none__prompt__beam5__blank")
+    p_ftf.add_argument("--baseline", default="base.en__none__prompt__beam5")
+    p_ftf.add_argument("--fuzzy", type=float, default=0.7)
+    p_ftf.add_argument("--results", default=str(RESULTS))
+    p_ftf.add_argument("--out", default=str(REPORTS))
+    p_ftf.add_argument("--grid", default=str(GRID))
+    p_ftf.add_argument("--manifest", default=str(CLIP_MANIFEST))
+    p_ftf.set_defaults(func=_cmd_bench_finetune_figures)
     p_gen = bsub.add_parser("general", help="general speech for the forgetting check (M5)")
     p_gen.add_argument("--root", default="bench/data/general")
     p_gen.add_argument("--manifest", default="bench/data/manifests/general.jsonl")
