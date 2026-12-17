@@ -457,7 +457,7 @@ def _cmd_bench_figures(args: argparse.Namespace) -> int:
 
 def _cmd_bench_finetune_figures(args: argparse.Namespace) -> int:
     """Charts: the fine-tuned model against stride before fine-tuning, on the test set."""
-    from stride.bench.charts import effects, noise_curve
+    from stride.bench.charts import effects, noise_curve, panel_bars
     from stride.bench.clips import read_manifest
     from stride.bench.report import Scored, paired_vs, score
     from stride.bench.run import select
@@ -510,8 +510,36 @@ def _cmd_bench_finetune_figures(args: argparse.Namespace) -> int:
         note="Held-out test set. Fine-tuned vs stock base.en, both with prompt + fuzzy match. "
         "Paired; black lines: 95% intervals.",
     )
-    for name in ("curve", "gains"):
-        print(f"wrote {out / f'test_finetune_{name}.png'}")
+    from stride.bench.general import general_wer
+    from stride.bench.general import read_manifest as read_general
+    from stride.bench.report import accuracy
+
+    dev_rows = select(read_grid(Path(args.grid)), "dev", "asr")
+
+    def dev_acc(key: str) -> Estimate:
+        return accuracy(score(Path(args.results) / f"{key}.jsonl", dev_rows, clips, fuzzy))
+
+    utts = read_general(Path("bench/data/manifests/general.jsonl"))
+
+    def gen(name: str) -> Estimate:
+        return general_wer(utts, Path(args.results) / "general" / f"{name}.jsonl")
+
+    names = ("before", "run 1", "run 2 (shipped)")
+    accs = [dev_acc(args.baseline), dev_acc(args.run1), dev_acc(args.finetuned)]
+    wers = [gen("base.en"), gen("ft-base-r16"), gen("ft-base-r16-replay")]
+    panel_bars(
+        [
+            ("Commands understood (dev)", list(zip(names, accs, strict=True))),
+            ("Word errors on ordinary speech", list(zip(names, wers, strict=True))),
+        ],
+        out / "dev_finetune_runs.png",
+        "Run 1 learned the commands and forgot everything else",
+        "Dev split (left); 200 LibriSpeech test-clean sentences, no prompt (right). "
+        "Black lines: 95% intervals.",
+        highlight="run 2 (shipped)",
+    )
+    for name in ("test_finetune_curve", "test_finetune_gains", "dev_finetune_runs"):
+        print(f"wrote {out / f'{name}.png'}")
     return 0
 
 
@@ -812,6 +840,7 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_ftf = bsub.add_parser("finetune-figures", help="fine-tuned vs before, on test (charts)")
     p_ftf.add_argument("--finetuned", default="ft-base-r16-replay__none__prompt__beam5__blank")
     p_ftf.add_argument("--baseline", default="base.en__none__prompt__beam5")
+    p_ftf.add_argument("--run1", default="ft-base-r16__none__prompt__beam5__blank")
     p_ftf.add_argument("--fuzzy", type=float, default=0.7)
     p_ftf.add_argument("--results", default=str(RESULTS))
     p_ftf.add_argument("--out", default=str(REPORTS))

@@ -321,3 +321,42 @@ def endpoint_bars(pairs: Sequence[tuple[str, Any, Any]], out: Path, title: str) 
         "Black lines: 95% intervals over clips.",
         top=0.9,
     )
+
+
+def panel_bars(
+    panels: Sequence[tuple[str, Sequence[tuple[str, Any]]]],
+    out: Path,
+    title: str,
+    note: str,
+    highlight: str,
+) -> Path:
+    """Side-by-side bar panels, one measure each (no shared axis). Bars are labeled on the axis, so
+    color only marks ``highlight`` (the one that shipped); the rest are gray."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(1, len(panels), figsize=(7.2, 3.9))
+    for ax, (ptitle, bars) in zip(axes, panels, strict=True):
+        top = max(100 * e.high for _, e in bars)
+        for x, (label, e) in enumerate(bars):
+            v = 100 * e.value
+            ax.bar(x, v, width=0.6, color=NEW if label == highlight else "#a3a3a3")
+            ax.plot([x, x], [100 * e.low, 100 * e.high], color=TEXT, lw=1.2)
+            ax.annotate(
+                f"{v:.1f}%",
+                (x, 100 * e.high),
+                xytext=(0, 4),
+                textcoords="offset points",
+                ha="center",
+                fontsize=9,
+                color=TEXT,
+                fontweight="bold" if label == highlight else "normal",
+            )
+        ax.set_xticks(range(len(bars)), [b[0] for b in bars], fontsize=8.5, color=TEXT)
+        ax.set_ylim(0, top * 1.15)
+        ax.set_title(ptitle, fontsize=10, color=TEXT, loc="left", pad=8)
+        ax.grid(axis="y", color=GRID, lw=0.8)
+        _plain(ax)
+    return _finish(fig, out, title, note, top=0.93)
