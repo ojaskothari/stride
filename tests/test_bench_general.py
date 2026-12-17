@@ -28,6 +28,8 @@ def test_choose_is_stable_and_nested() -> None:
 
 
 def test_build_keeps_short_utterances_and_cleans_up(tmp_path: Path) -> None:
+    pytest.importorskip("soundfile")  # the [bench] extra; CI installs only [dev]
+
     def download(src: Source, root: Path) -> tuple[str, int]:
         _fake_librispeech(root)
         return "sha256:x", 8
@@ -47,6 +49,7 @@ def test_transcripts(tmp_path: Path) -> None:
 
 
 def test_general_wer_and_resume(tmp_path: Path) -> None:
+    pytest.importorskip("soundfile")  # the [bench] extra; CI installs only [dev]
     from stride.bench.general import general_wer, transcribe_all
 
     def download(src: Source, root: Path) -> tuple[str, int]:

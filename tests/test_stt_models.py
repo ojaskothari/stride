@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from stride.stt.whisper import resolve_model
+from stride.stt.models import resolve_model
 
 
 def test_present_fine_tuned_model_is_used(tmp_path: Path) -> None:

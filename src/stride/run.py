@@ -53,7 +53,8 @@ def run(cfg: Config, env: str | None, guided: bool = False) -> int:
 
     # Imported here so `stride config` etc. work without the [audio] extra.
     from stride.audio.mic import Mic
-    from stride.stt.whisper import WhisperTranscriber, resolve_model
+    from stride.stt.models import resolve_model
+    from stride.stt.whisper import WhisperTranscriber
     from stride.tts.player import AudioPlayer, SilentPlayer
 
     session: Session | None = None
