@@ -60,9 +60,9 @@ class SileroSegmenter:
     """Drop-in for :class:`~stride.audio.vad.Segmenter` that decides speech with Silero VAD.
 
     ``probs`` turns each frame into the speech probabilities of the 32 ms windows it completes
-    (:class:`~stride.audio.silero.SileroStream.feed` in the app, a fake in tests). M4 picked this
-    over the energy gate: wind and footsteps don't hold it open and quiet speech in noise isn't
-    missed (docs/decisions.md)."""
+    (:class:`~stride.audio.silero.SileroStream.feed` in the app, a fake in tests). The benchmark
+    picked this over the energy gate: wind and footsteps don't hold it open and quiet speech in
+    noise isn't missed (docs/decisions.md)."""
 
     t_listen: float
     probs: Callable[[Audio], list[float]]

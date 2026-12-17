@@ -88,9 +88,6 @@ def _clip(
     return wav
 
 
-# --- levels -----------------------------------------------------------------------------------
-
-
 def test_sine_levels() -> None:
     x = _tone(amp=0.5)
     raw = np.round(x * 32768).astype(np.int16)
@@ -123,9 +120,6 @@ def test_only_16_bit_pcm(tmp_path: Path) -> None:
     _write_wav(tmp_path / "a.wav", _tone(), width=3)
     with pytest.raises(ClipError, match="16-bit"):
         read_wav(tmp_path / "a.wav")
-
-
-# --- one clip ---------------------------------------------------------------------------------
 
 
 def test_valid_clip(tmp_path: Path) -> None:
@@ -189,9 +183,6 @@ def test_bad_name_and_missing_sidecar(tmp_path: Path) -> None:
         load_clip(tmp_path / f"S07_calm_{CORE.id}.wav", tmp_path, BY_ID, VERSION)
 
 
-# --- folder, manifest, audit ------------------------------------------------------------------
-
-
 def test_import_collects_errors_and_keeps_going(tmp_path: Path) -> None:
     _clip(tmp_path, f"S07_calm_{CORE.id}")
     _clip(tmp_path, f"S09_calm_{CORE.id}")
@@ -245,9 +236,6 @@ def test_cli_import_and_audit(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     assert "rejected: S07_calm_z99" in capsys.readouterr().err
     assert main(["bench", "audit", "--manifest", str(out)]) == 0
     assert "1 clips, 1 speakers" in capsys.readouterr().out
-
-
-# --- label fixes ------------------------------------------------------------------------------
 
 
 def test_repo_label_fixes_file_is_valid() -> None:

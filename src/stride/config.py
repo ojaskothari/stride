@@ -37,9 +37,13 @@ class CueConfig:
 
 @dataclass(frozen=True)
 class SttConfig:
-    model: str = "base.en"
+    model: str = "ft-base-r16-replay"
     compute_type: str = "int8"
     vocab_prompt: bool = True
+    # Let Whisper write nothing. Needed by models fine-tuned on noise-only clips.
+    allow_blank: bool = True
+    # Used when `model` is a fine-tuned model that isn't on this machine (models/ isn't in git).
+    fallback_model: str = "base.en"
 
 
 @dataclass(frozen=True)
@@ -58,7 +62,7 @@ ENDPOINTERS = ("silero", "energy")
 @dataclass(frozen=True)
 class AudioConfig:
     sample_rate: int = 16_000
-    endpointer: str = "silero"  # what decides you've stopped talking (M4 study)
+    endpointer: str = "silero"  # what decides you've stopped talking (endpointing study)
     early_stt: bool = True  # start transcribing at a short pause, keep it if you don't go on
     early_stt_after_ms: int = 200
     vad_db_above_floor: float = 10.0  # energy endpointer only
@@ -176,8 +180,8 @@ def _validate(cfg: Config) -> None:
     if unknown := set(cfg.cues.min_rest) - set(marks):
         raise ConfigError(f"cues.min_rest refers to marks not in cues.marks: {sorted(unknown)}")
 
-    if not cfg.stt.model:
-        raise ConfigError("stt.model must not be empty")
+    if not cfg.stt.model or not cfg.stt.fallback_model:
+        raise ConfigError("stt.model and stt.fallback_model must not be empty")
     if not 0.0 <= cfg.intent.fuzzy_cutoff <= 1.0:
         raise ConfigError("intent.fuzzy_cutoff must be between 0 (off) and 1")
     if cfg.enhance.backend not in ENHANCERS:

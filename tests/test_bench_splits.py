@@ -63,9 +63,6 @@ class _Noise:
             object.__setattr__(self, "group", self.id)
 
 
-# --- the frozen assignment ------------------------------------------------------------------
-
-
 def test_current_speakers_are_frozen() -> None:
     # Pinned on 2026-12-02, before any model ran. If this fails, the split changed: that would
     # invalidate every comparison, so it needs a new splits version, not an edited test.
@@ -84,9 +81,6 @@ def test_fractions_hold_over_many_speakers() -> None:
     splits = [speaker_split(RULES, c) for c in codes]
     assert splits.count(Split.TEST) / len(codes) == pytest.approx(1 / 3, abs=0.05)
     assert splits.count(Split.DEV) / len(codes) == pytest.approx(1 / 6, abs=0.04)
-
-
-# --- clips ----------------------------------------------------------------------------------
 
 
 def test_train_speaker_core_clip_is_train() -> None:
@@ -136,9 +130,6 @@ def test_friends_post_rep_is_not_reserved() -> None:
     assert a == Assignment(Split.TRAIN)
 
 
-# --- noise and mixes ------------------------------------------------------------------------
-
-
 def test_noise_split_per_category() -> None:
     files = [_Noise(f"{cat}{i}", cat) for cat in ("wind", "crowd") for i in range(10)]
     files.append(_Noise("track-wind-1", "wind", source="own"))
@@ -184,9 +175,6 @@ def test_mix_rules() -> None:
         HeldOutSet.UNSEEN_NOISE,
     }
     assert assign_mix(spk, Split.TRAIN) == spk
-
-
-# --- file and report ------------------------------------------------------------------------
 
 
 def test_bad_rules(tmp_path: Path) -> None:

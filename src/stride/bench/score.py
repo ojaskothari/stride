@@ -71,9 +71,6 @@ def wer(pairs: Sequence[tuple[int, int]]) -> float:
     return sum(e for e, _ in pairs) / words if words else float("nan")
 
 
-# --- confidence intervals ---------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class Estimate:
     value: float

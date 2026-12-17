@@ -69,8 +69,6 @@ class Coach:
     def _total(self) -> int | None:
         return self.plan.reps if self.plan else None
 
-    # --- commands -----------------------------------------------------------------------------
-
     def handle(self, intent: Intent, now: float, t_trigger: float | None = None) -> Speech:
         """``t_trigger`` is when the user tapped; it ends a rep precisely. Defaults to ``now``."""
         t = now if t_trigger is None else t_trigger
@@ -174,8 +172,6 @@ class Coach:
         self._reset()
         return phrases.WORKOUT_ENDED if sm is None else phrases.summary(sm, done=True)
 
-    # --- state changes ------------------------------------------------------------------------
-
     def _rest(self, t: float, secs: int) -> Phrase:
         self.timer.start(t, secs)
         self.phase = Phase.REST
@@ -228,8 +224,6 @@ class Coach:
             "fade_s": None if sm.fade is None else round(sm.fade, 2),
             "distance_m": self.plan.distance_m if self.plan else None,
         })  # fmt: skip
-
-    # --- clock --------------------------------------------------------------------------------
 
     def tick(self, now: float) -> list[Speech]:
         out: list[Speech] = []

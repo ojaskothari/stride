@@ -3,7 +3,7 @@
 Deterministic by design. The command set is small and closed, so rules are predictable, fully
 testable and cost nothing in latency. The parser handles *formatting* variation (digits vs. words,
 ``1:30``, ``3-minute``, ``90s``, punctuation, fillers). It deliberately does **not** guess at
-mishearings ("rest nine tea"): fuzzy matching is a separately measured M4 baseline, and folding it
+mishearings ("rest nine tea"): fuzzy matching is a separately measured baseline, and folding it
 in here would hide how much raw Whisper gets wrong.
 
 Pipeline: normalize text -> tokens -> merge number words -> find a duration -> classify by keywords.
@@ -23,7 +23,7 @@ class IntentKind(StrEnum):
     ADD_TIME = "add_time"
     STATUS = "status"
     STOP = "stop"
-    # M2: workouts
+    # workout plans
     PLAN = "plan"  # "8 by 300, 90 rest"
     GO = "go"  # start the workout / the next rep
     DONE = "done"  # rep finished
@@ -42,8 +42,6 @@ class Intent:
     distance_m: int | None = None  # PLAN only
     text: str = field(default="", compare=False)
 
-
-# --- vocabulary -------------------------------------------------------------------------------
 
 _BREAK = "|"
 _MIN = "<min>"
@@ -85,9 +83,6 @@ _REST = {"rest", "resting", "recovery", "recover", "break", "timer"}
 _NOT_TIME = {"rep", "reps", "more", "by", "x", "times", "meter", "meters", "set", "sets"}
 
 Token = int | float | str
-
-
-# --- normalization ----------------------------------------------------------------------------
 
 
 def _mmss(m: re.Match[str]) -> str:
@@ -185,9 +180,6 @@ def _read_number_words(words: list[str], i: int) -> tuple[int, int]:
     return value, i
 
 
-# --- durations --------------------------------------------------------------------------------
-
-
 def _is_num(t: Token) -> bool:
     return not isinstance(t, str)
 
@@ -271,9 +263,6 @@ def _find_duration(toks: list[Token], bare_minutes_max: int = 10) -> tuple[int, 
             return round(t * 60), i, i + 1
         return t, i, i + 1
     return None
-
-
-# --- classification ---------------------------------------------------------------------------
 
 
 def _is_status(words: set[str], seq: list[str]) -> bool:

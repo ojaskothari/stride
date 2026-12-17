@@ -46,9 +46,6 @@ def cache(tmp_path: Path, renderer: FakeRenderer) -> ClipCache:
     return ClipCache(tmp_path / "tts", render=renderer, sample_rate=RATE)
 
 
-# --- cache ------------------------------------------------------------------------------------
-
-
 def test_render_once_then_cached(cache: ClipCache, renderer: FakeRenderer) -> None:
     assert not cache.has("Go")
     clip = cache.get("Go")
@@ -138,9 +135,6 @@ def test_read_wav_rejects_stereo(tmp_path: Path) -> None:
         read_wav(p)
 
 
-# --- catalog ----------------------------------------------------------------------------------
-
-
 def test_resolve_prefers_whole_clip() -> None:
     parts = ("Resting", "1 minute", "30")
     assert catalog.resolve(parts, lambda t: True) == ["Resting 1 minute 30"]
@@ -168,9 +162,6 @@ def test_every_spoken_duration_is_whole_or_fully_fragmented() -> None:
     for secs in range(1, 3601):
         for phrase in (ph.resting(secs), ph.added(secs), ph.remaining(secs)):
             assert " ".join(phrase) in whole or set(phrase) <= frags, phrase
-
-
-# --- queue ------------------------------------------------------------------------------------
 
 
 def cue(mark: int, due: float) -> Speech:

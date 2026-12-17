@@ -47,9 +47,6 @@ def _md5(path: Path) -> str:
     return "md5:" + hashlib.md5(path.read_bytes()).hexdigest()
 
 
-# --- sources file ---------------------------------------------------------------------------
-
-
 def test_repo_sources_file_is_valid() -> None:
     sources, picks = load_sources(REPO_SOURCES)
     assert {"esc50", "demand-PRESTO", "own"} <= {s.name for s in sources}
@@ -74,9 +71,6 @@ def test_bad_sources_file(tmp_path: Path, text: str, match: str) -> None:
     p.write_text(text)
     with pytest.raises(NoiseError, match=match):
         load_sources(p)
-
-
-# --- fetching -------------------------------------------------------------------------------
 
 
 def _zip(path: Path) -> Path:
@@ -129,9 +123,6 @@ def test_fetch_tar_gz_is_streamed(tmp_path: Path) -> None:
     assert checksum == _md5(arc)
     assert (root / "s/m/noise/x.wav").exists()
     assert not (root / "s/m/speech").exists()
-
-
-# --- building -------------------------------------------------------------------------------
 
 
 def _src_file(root: Path, rel: str, seconds: float = 4.0, sr: int = 44100, ch: int = 1) -> None:

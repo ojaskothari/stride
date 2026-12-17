@@ -136,9 +136,6 @@ def test_invalid_durations() -> None:
         t.extend(0.0, 30)
 
 
-# --- phrases ----------------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("secs", "parts"),
     [
@@ -168,9 +165,6 @@ def test_cue_phrases() -> None:
     assert ph.cue(10) == ("10",)
     assert ph.cue(3) == ("3",)
     assert ph.cue(0) == ("Go",)
-
-
-# --- coach ------------------------------------------------------------------------------------
 
 
 def i(kind: IntentKind, secs: int | None = None) -> Intent:

@@ -130,8 +130,6 @@ def test_parse_never_raises_on_junk() -> None:
         parse(junk)
 
 
-# --- M2: workouts -----------------------------------------------------------------------------
-
 P = IntentKind.PLAN
 
 
@@ -202,7 +200,7 @@ def test_not_a_plan(text: str) -> None:
         ("finish workout", IntentKind.END_WORKOUT),
         ("stop the workout", IntentKind.END_WORKOUT),
         ("workout over", IntentKind.END_WORKOUT),
-        # M1 commands keep their meaning
+        # timer commands keep their meaning
         ("stop", IntentKind.STOP),
         ("skip", IntentKind.STOP),
         ("how much time left", IntentKind.STATUS),

@@ -36,7 +36,7 @@ start cues early by the output stream's reported latency, since Bluetooth earbud
 ## 2. faster-whisper latency (2026-11-21)
 
 `spikes/stt_latency.py`: four synthetic commands (mean 1.27 s), int8 on CPU, vocabulary prompt on,
-8 reps. Synthetic speech, so this measures **speed only, not accuracy** (accuracy is M4).
+8 reps. Synthetic speech, so this measures **speed only, not accuracy** (accuracy is measured in the benchmark).
 
 | Model | Median (beam 1) | p90 | Median (beam 5) | Transcripts |
 |---|---|---|---|---|
@@ -45,11 +45,11 @@ start cues early by the output stream's reported latency, since Bluetooth earbud
 | `small.en` | 1,086 ms | 1,135 ms | 1,136 ms | 4/4 correct |
 
 **Conclusions:**
-- `small.en` can't run live (STT alone exceeds the budget). It stays in the M4 grid as an accuracy ceiling.
+- `small.en` can't run live (STT alone exceeds the budget). It stays in the benchmark grid as an accuracy ceiling.
 - Projected end-of-speech → cue start = 600 ms silence hangover + STT + ~35 ms playback:
   **`base.en` ≈ 950 ms, `tiny.en` ≈ 780 ms.** The silence hangover, not the model, is the
   biggest cost. Live sessions will log each stage to confirm.
-- Greedy decoding (beam 1) is ~5% faster than beam 5. Its accuracy impact is an M4 question.
+- Greedy decoding (beam 1) is ~5% faster than beam 5. Its accuracy impact is a benchmark question.
 - Whisper writes numbers as digits ("3 minute", "30 seconds") with this prompt. The parser handles
   both digits and words.
 

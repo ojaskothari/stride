@@ -104,8 +104,6 @@ class Session:
     def floor_db(self) -> float:
         return self._floor.db if self._floor.ready else FALLBACK_FLOOR_DB
 
-    # --- audio in -----------------------------------------------------------------------------
-
     def on_frame(self, frame: Audio, t: float) -> Utterance | None:
         if self._seg is None:
             self._floor.update(frame_db(frame))
@@ -156,8 +154,6 @@ class Session:
     def _end_listening(self) -> None:
         self._seg = None
         self._speaker.release()
-
-    # --- understanding and replying -----------------------------------------------------------
 
     def heard(
         self, u: Utterance, transcript: Transcript | None, now: float, early: bool = False
@@ -232,8 +228,6 @@ class Session:
         if self._log is not None:
             for e in events:
                 self._log.write({**e, "wall": datetime.now().isoformat(timespec="seconds")})
-
-    # --- called from the audio thread as speech starts ----------------------------------------
 
     def on_spoken(self, speech: Speech, started: float) -> None:
         if self._log is None:

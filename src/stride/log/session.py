@@ -1,4 +1,4 @@
-"""Session log: one JSON object per line. What `stride score` and the M6 validation read.
+"""Session log: one JSON object per line. What `stride score` and real-world validation read.
 
 Raw audio is written only when ``save_audio`` is on (evaluation recording). Thread-safe: replies
 are finalized from the audio thread when they start playing.

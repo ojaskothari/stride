@@ -37,7 +37,7 @@ def fragments() -> set[str]:
         out |= {str(s), *ph.duration(s)}
     for m in range(1, 61):
         out |= set(ph.duration(m * 60))
-    # M2: rep counts, split times, summaries
+    # workouts: rep counts, split times, summaries
     out |= {ph.WORKOUT_DONE, "Average", "Fastest", "Slowest", "Faded", "Even pace"}
     out |= {"Finished faster by", "rest", "Say go when ready", *ph.GO}
     for k in range(1, MAX_REPS + 1):

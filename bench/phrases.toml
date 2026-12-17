@@ -3,7 +3,7 @@
 # Add new phrases with new ids instead, and bump `version`.
 #
 # group:
-#   core      read aloud as written; may be used for training (M5)
+#   core      read aloud as written; may be used for fine-tuning
 #   heldout   read aloud as written; NEVER used for training. Measures whether stride understands
 #             phrasings nobody designed for. Chosen before any results exist.
 #   own_words the speaker sees a situation, not a sentence, and says it however they naturally
