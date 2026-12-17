@@ -191,7 +191,6 @@ def import_clips(
     return [records[k] for k in sorted(records)], errors
 
 
-# --- label fixes ----------------------------------------------------------------------------
 # A clip's label comes from the prompt it answered. Sometimes the audio doesn't match: a mic check
 # instead of the command, or a typo in typed own-words text. bench/label_fixes.toml lists each
 # correction with a reason, so every change to the data is visible and reviewable. Decided by
@@ -264,9 +263,6 @@ def apply_fixes(
     return out, notes
 
 
-# --- manifest ---------------------------------------------------------------------------------
-
-
 def write_manifest(records: Iterable[ClipRecord], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = [json.dumps(asdict(r), sort_keys=True, ensure_ascii=False) for r in records]
@@ -281,9 +277,6 @@ def read_manifest(path: Path) -> list[ClipRecord]:
             d["levels"] = Levels(**d["levels"])
             out.append(ClipRecord(**d))
     return out
-
-
-# --- audit ------------------------------------------------------------------------------------
 
 
 def audit(records: Sequence[ClipRecord]) -> str:

@@ -14,7 +14,7 @@ from typing import Any
 
 from stride.bench.report import SNR_ORDER, Scored, accuracy, by, snr_label
 
-# Validated (dataviz validate_palette.js, light, all pairs): categorical slots 1-3.
+# Colorblind-safe: every pair stays distinguishable under common color-vision deficiencies.
 COLORS = {"none": "#257de0", "rnnoise": "#f47230", "deepfilternet": "#00b894"}
 MARKERS = {"none": "o", "rnnoise": "s", "deepfilternet": "D"}
 LABELS = {"none": "no suppression", "rnnoise": "RNNoise", "deepfilternet": "DeepFilterNet"}
@@ -145,8 +145,6 @@ def accuracy_vs_snr(
     plt.close(fig)
     return out
 
-
-# --- README figures: one message each, readable without the report ------------------------------
 
 NEW, OLD = COLORS["none"], COLORS["rnnoise"]  # blue = stride's choice, orange = the alternative
 

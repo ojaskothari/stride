@@ -3,7 +3,7 @@
 Uses the ONNX model that ships with faster-whisper (no new dependency). The model is recurrent:
 each window sees the last 64 samples of the previous one plus the carried LSTM state, so feeding
 windows one at a time gives the same probabilities as faster-whisper's whole-file call, which is
-what the M4 benchmark measured (a test checks the two agree). Needs the ``[audio]`` extra.
+what the benchmark measured (a test checks the two agree). Needs the ``[audio]`` extra.
 """
 
 from __future__ import annotations

@@ -110,9 +110,6 @@ def read_manifest(path: Path) -> list[NaturalClip]:
     return [NaturalClip(**json.loads(line)) for line in lines if line.strip()]
 
 
-# --- scoring ------------------------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class NaturalScore:
     correct: int

@@ -1,6 +1,6 @@
 """Fuzzy fallback: when the rule parser can't read a transcript, match the nearest known phrase.
 
-A cheap baseline from the noise study (M4): Whisper often gets *close* ("rest nine tea", "stop my
+A cheap baseline from the noise study: Whisper often gets *close* ("rest nine tea", "stop my
 rust"), and a near-miss of a known command can be recovered without any training. Numbers are
 spelled out on both sides first, so "rest 90" and "rest nine tea" compare as sounds, not digits.
 

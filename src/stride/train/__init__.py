@@ -1,1 +1,1 @@
-"""Fine-tuning Whisper for workout speech (M5)."""
+"""Fine-tuning Whisper for workout speech."""

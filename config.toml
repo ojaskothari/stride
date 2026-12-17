@@ -12,7 +12,7 @@ marks = [120, 60, 30, 10, 5, 4, 3, 2, 1]   # seconds remaining when a cue is spo
 120 = 180                       # "2 minutes left" only for rests of 3:00 or more
 
 [stt]
-model = "ft-base-r16-replay"    # fine-tuned base.en (M5, docs/decisions.md); `stride train` makes it
+model = "ft-base-r16-replay"    # fine-tuned base.en (docs/decisions.md); `stride train` makes it
 compute_type = "int8"
 vocab_prompt = true             # pass the command vocabulary as Whisper's initial prompt
 allow_blank = true              # let Whisper write nothing (models fine-tuned on noise-only clips)
@@ -22,11 +22,11 @@ fallback_model = "base.en"      # used if the fine-tuned model isn't on this mac
 fuzzy_cutoff = 0.7              # near-miss transcripts map to the closest known phrase; 0 = off
 
 [enhance]
-backend = "none"                # none | rnnoise | deepfilternet; none won the M4 noise study
+backend = "none"                # none | rnnoise | deepfilternet; none won the noise study
 
 [audio]
 sample_rate = 16000
-endpointer = "silero"           # silero | energy: what decides you've stopped talking (M4 study)
+endpointer = "silero"           # silero | energy: what decides you've stopped talking (endpointing study)
 early_stt = true                # transcribe at a short pause; keep it if you don't go on
 early_stt_after_ms = 200        # pause length that starts the early transcription
 vad_db_above_floor = 10.0       # energy endpointer only: gate above the calibrated noise floor

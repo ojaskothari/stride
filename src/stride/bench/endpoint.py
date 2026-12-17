@@ -3,7 +3,7 @@
 Each endpointing mix has noise before the speech (0.5 s) and after it (1.5 s), because in real life
 the wind doesn't stop when you do. The true end of speech comes from the clean clip. Strategies:
 
-- ``energy``: the app's M1 detector. Loud = speech; 0.6 s of quiet ends the utterance.
+- ``energy``: the app's original detector. Loud = speech; 0.6 s of quiet ends the utterance.
 - ``silero_600`` / ``silero_300``: Silero VAD (a small speech/non-speech network, shipped with
   faster-whisper) with a 0.6 s or 0.3 s silence wait. The 300 ms variant answers "is a shorter
   wait alone enough?".
@@ -83,9 +83,6 @@ def _span(audio: Audio, kept: tuple[float, float]) -> Audio:
 
 def _say(audio: Audio, kept: tuple[float, float], transcribe: Transcribe) -> str:
     return transcribe(_span(audio, kept)) if kept[1] - kept[0] >= 0.1 else ""
-
-
-# --- strategies -------------------------------------------------------------------------------
 
 
 def energy(
@@ -251,9 +248,6 @@ def run_all(
         ),
     }
     return [run[m]() for m in methods]
-
-
-# --- results ----------------------------------------------------------------------------------
 
 
 def to_json(mix: str, true_end: float, outcomes: Iterable[Outcome]) -> str:

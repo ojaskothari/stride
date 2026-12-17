@@ -1,6 +1,6 @@
 """Spike: faster-whisper latency per model on this machine.
 
-Synthetic `say` clips at 16 kHz: valid for timing, says nothing about accuracy (that's M4).
+Synthetic `say` clips at 16 kHz: valid for timing, says nothing about accuracy.
 Usage: python spikes/stt_latency.py [reps]
 """
 

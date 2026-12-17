@@ -26,7 +26,7 @@ NOISE_MANIFEST = Path("bench/data/manifests/noise.jsonl")
 GRID = Path("bench/data/manifests/mixes.jsonl")
 RESULTS = Path("bench/data/results")
 REPORTS = Path("bench/reports")
-BASELINE = "base.en__none__prompt__beam5"  # what the app shipped with before M4
+BASELINE = "base.en__none__prompt__beam5"  # what the app shipped with before the benchmark
 
 
 def _resolve_config_path(arg: str | None) -> Path | None:
@@ -456,7 +456,7 @@ def _cmd_bench_figures(args: argparse.Namespace) -> int:
 
 
 def _cmd_bench_finetune_figures(args: argparse.Namespace) -> int:
-    """M5 charts: the fine-tuned model against stride before fine-tuning, on the test set."""
+    """Charts: the fine-tuned model against stride before fine-tuning, on the test set."""
     from stride.bench.charts import effects, noise_curve
     from stride.bench.clips import read_manifest
     from stride.bench.report import Scored, paired_vs, score
@@ -809,7 +809,7 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_fig.add_argument("--grid", default=str(GRID))
     p_fig.add_argument("--manifest", default=str(CLIP_MANIFEST))
     p_fig.set_defaults(func=_cmd_bench_figures)
-    p_ftf = bsub.add_parser("finetune-figures", help="M5 charts: fine-tuned vs before (test)")
+    p_ftf = bsub.add_parser("finetune-figures", help="fine-tuned vs before, on test (charts)")
     p_ftf.add_argument("--finetuned", default="ft-base-r16-replay__none__prompt__beam5__blank")
     p_ftf.add_argument("--baseline", default="base.en__none__prompt__beam5")
     p_ftf.add_argument("--fuzzy", type=float, default=0.7)
@@ -818,7 +818,7 @@ def _add_bench(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p_ftf.add_argument("--grid", default=str(GRID))
     p_ftf.add_argument("--manifest", default=str(CLIP_MANIFEST))
     p_ftf.set_defaults(func=_cmd_bench_finetune_figures)
-    p_gen = bsub.add_parser("general", help="general speech for the forgetting check (M5)")
+    p_gen = bsub.add_parser("general", help="general speech for the forgetting check (fine-tuning)")
     p_gen.add_argument("--root", default="bench/data/general")
     p_gen.add_argument("--manifest", default="bench/data/manifests/general.jsonl")
     p_gen.add_argument("-n", type=int, default=200, help="utterances to keep")
@@ -889,7 +889,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="scripted live test: prompts 10 commands, then scores them",
     )
     p_run.set_defaults(func=_cmd_run)
-    p_tr = sub.add_parser("train", help="LoRA fine-tune Whisper on workout speech (M5)")
+    p_tr = sub.add_parser("train", help="LoRA fine-tune Whisper on workout speech")
     p_tr.add_argument("name", help="run name; the model is saved as models/ft-<name>")
     p_tr.add_argument("--model", choices=["tiny.en", "base.en"], default="base.en")
     p_tr.add_argument("--steps", type=int, default=1500)

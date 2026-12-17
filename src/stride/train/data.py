@@ -1,4 +1,4 @@
-"""Training examples for fine-tuning Whisper (M5): pure numpy, deterministic, train split only.
+"""Training examples for fine-tuning Whisper: pure numpy, deterministic, train split only.
 
 Every example is drawn fresh from (clip, noise file, offset, SNR), seeded by its index, so a
 run sees new mixes every step and the same seed always gives the same data. Only clips assigned
@@ -23,7 +23,8 @@ from stride.stt.base import VOCAB_PROMPT
 
 K = TypeVar("K")
 
-# M4: losses grow as noise gets louder, so training leans that way. None = the clean clip.
+# Accuracy drops as noise gets louder (benchmark), so training leans that way.
+# None = the clean clip.
 SNR_WEIGHTS: Mapping[float | None, float] = {
     None: 0.10,
     20.0: 0.10,

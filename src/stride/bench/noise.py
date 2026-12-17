@@ -107,9 +107,6 @@ def load_sources(path: Path) -> tuple[list[Source], list[Pick]]:
     return sources, picks
 
 
-# --- fetching -------------------------------------------------------------------------------
-
-
 def _open_at(url: str, offset: int) -> IO[bytes]:
     req = urllib.request.Request(url, headers={"Range": f"bytes={offset}-"} if offset else {})
     resp = urllib.request.urlopen(req, timeout=60)
@@ -258,9 +255,6 @@ def fetch(src: Source, root: Path) -> tuple[str, int]:
             w.unlink(missing_ok=True)
         raise
     return got, len(written)
-
-
-# --- building -------------------------------------------------------------------------------
 
 
 def _group(pick: Pick, rel: PurePosixPath) -> str:

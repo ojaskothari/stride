@@ -1,4 +1,4 @@
-"""LoRA fine-tuning of Whisper on workout speech (M5). Needs the ``[train]`` extra.
+"""LoRA fine-tuning of Whisper on workout speech. Needs the ``[train]`` extra.
 
 The decoder sees exactly what faster-whisper feeds it at inference: an optional previous-text
 prompt (``<|startofprev|>`` + the vocabulary prompt), then ``<|startoftranscript|>

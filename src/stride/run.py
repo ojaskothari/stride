@@ -44,7 +44,10 @@ def _progress(done: int, total: int) -> None:
 
 def run(cfg: Config, env: str | None, guided: bool = False) -> int:
     if cfg.enhance.backend != "none":
-        print(f"stride: enhance.backend={cfg.enhance.backend!r} arrives in M4; use 'none'")
+        print(
+            f"stride: enhance.backend={cfg.enhance.backend!r} isn't available live"
+            " (the benchmark found it hurts accuracy); use 'none'"
+        )
         return 2
     print("stride: loading…", flush=True)
 

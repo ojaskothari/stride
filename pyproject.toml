@@ -37,7 +37,7 @@ enhance = [
   "torch>=2.0",
   "torchaudio>=2.0",
 ]
-# Fine-tuning Whisper (M5): LoRA adapters on the Hugging Face model, converted back to
+# Fine-tuning Whisper: LoRA adapters on the Hugging Face model, converted back to
 # CTranslate2 for faster-whisper. Not needed to run the app.
 train = [
   "transformers>=5.0",

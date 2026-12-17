@@ -29,9 +29,6 @@ def say(c: Coach, text: str, now: float, tap: float | None = None) -> str:
     return c.handle(parse(text), now, tap).text
 
 
-# --- plan --------------------------------------------------------------------------------------
-
-
 def test_full_planned_workout() -> None:
     c = Coach(Config())
     assert say(c, "3 by 300, 60 rest", 0.0) == "3 by 300 1 minute rest Say go when ready"
@@ -173,9 +170,6 @@ def test_new_plan_replaces_old_one() -> None:
     assert c.rep_start is None
 
 
-# --- freestyle ---------------------------------------------------------------------------------
-
-
 def test_freestyle_done_logs_split_after_any_rest() -> None:
     c = Coach(Config())
     assert say(c, "done", 0.0) == "Resting 1 minute 30"  # nothing timed yet: just rest
@@ -202,9 +196,6 @@ def test_go_with_no_plan_starts_a_freestyle_rep() -> None:
 
 def test_unknown_intent() -> None:
     assert Coach(Config()).handle(Intent(IntentKind.UNKNOWN), 0.0).text == "Didn't catch that"
-
-
-# --- summaries and phrases ---------------------------------------------------------------------
 
 
 def test_summarize() -> None:

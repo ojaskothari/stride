@@ -41,9 +41,6 @@ models/
 config.local.toml
 .env
 
-# Private planning brief (contains outreach strategy); kept local, out of the public repo
-STRIDE_CLAUDE.md
-CLAUDE.md
 # derived from the clip + noise manifests and splits; rebuild with `stride bench grid`
 bench/data/manifests/mixes.jsonl
 bench/data/listen/

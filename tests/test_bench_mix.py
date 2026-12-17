@@ -40,9 +40,6 @@ def _db(x: float | np.floating[Any]) -> float:
     return float(10 * np.log10(x))
 
 
-# --- resampling -------------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("sr", [24000, 44100, 48000])
 def test_resampling_keeps_frequency_and_duration(sr: int) -> None:
     y = to_16k(_tone(1.0, 0.5, sr=sr, hz=1000.0), sr)
@@ -57,9 +54,6 @@ def test_16k_is_untouched() -> None:
     assert np.array_equal(to_16k(x, SR), x)
 
 
-# --- levels and bounds ------------------------------------------------------------------------
-
-
 def test_speech_power_ignores_silence() -> None:
     # Same speech, ten times more silence around it: same speech level.
     short, long = _clip(pad=0.2), _clip(pad=2.0)
@@ -71,9 +65,6 @@ def test_speech_bounds() -> None:
     start, end = speech_bounds(_clip(pad=0.5))
     assert start == pytest.approx(0.5, abs=0.02)
     assert end == pytest.approx(1.5, abs=0.02)
-
-
-# --- mixing -----------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("snr", [20.0, 10.0, 5.0, 0.0, -5.0])

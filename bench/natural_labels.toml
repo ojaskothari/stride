@@ -3,7 +3,7 @@
 #
 # ALWAYS TEST, never trained on, never used to tune anything: every phrasing here is the speaker's
 # own (the frozen split rules already make any unscripted phrasing a test set). Kept out of the main
-# clip manifest so the frozen M4/M5 grids and the training bundle never see it.
+# clip manifest so the frozen benchmark grids and the training bundle never see it.
 #
 # `said` is what the author says they said, from listening; never from a model's transcript.
 # Labels: intent + slots exactly as stride.intent.Intent. Speech stride shouldn't act on (a question

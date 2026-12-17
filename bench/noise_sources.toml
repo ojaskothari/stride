@@ -179,7 +179,7 @@ category = "footsteps"
 group = "esc50"
 
 # The author's own recordings: a separate category, so adding one never changes which file an
-# existing public-noise mix uses (M4's test mixes stay identical). Always test noise.
+# existing public-noise mix uses (the earlier test mixes stay identical). Always test noise.
 [[pick]]
 source = "own"
 glob = "real/*.wav"

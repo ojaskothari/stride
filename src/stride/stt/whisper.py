@@ -57,7 +57,7 @@ class WhisperTranscriber:
         self._model_name = model
         # Whisper's decoder normally can't end the transcript at its first token
         # (suppress_blank). A model fine-tuned to write nothing on pure noise needs that
-        # allowed, or it is forced to write some phrase (M5: 99.8% false triggers without it).
+        # allowed, or it is forced to write some phrase (99.8% false triggers without it).
         self._allow_blank = allow_blank
         self._model = load_model(model, compute_type, cpu_threads)
         self._prompt = VOCAB_PROMPT if vocab_prompt else None

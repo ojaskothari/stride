@@ -97,9 +97,6 @@ def read_results(path: Path) -> dict[str, dict[str, Any]]:
     return out
 
 
-# --- the work for one mix (also what each worker process runs) --------------------------------
-
-
 @dataclass
 class _Context:
     clips: dict[str, ClipRecord]
@@ -155,9 +152,6 @@ def _init_worker(
 def _work(row: MixRow) -> dict[str, Any]:
     assert _CTX is not None, "worker not initialized"
     return process(_CTX, row)
-
-
-# --- a whole run ------------------------------------------------------------------------------
 
 
 def _meta(cfg: RunConfig, workers: int) -> dict[str, Any]:

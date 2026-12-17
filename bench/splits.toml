@@ -10,7 +10,7 @@
 #   unseen_phrasing  every heldout / own_words phrase (from phrases.toml), from any speaker
 #   real_post_rep    the owner's post-rep sessions that fall in the reserved bucket
 #   unseen_noise     (mixes) any mix whose noise file is a test noise file
-# DEV is for every tuning choice in M4/M5 (prompts, thresholds, which config ships). Test sets are
+# DEV is for every tuning choice in the benchmark and fine-tuning (prompts, thresholds, which config ships). Test sets are
 # only read for the final numbers.
 
 version = 1

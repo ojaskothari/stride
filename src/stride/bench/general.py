@@ -1,4 +1,4 @@
-"""General speech for the forgetting check (M5): a fixed sample of LibriSpeech test-clean.
+"""General speech for the forgetting check: a fixed sample of LibriSpeech test-clean.
 
 A model fine-tuned on 45 workout phrases can get worse at everything else ("catastrophic
 forgetting"). Word error rate on ordinary read English, before and after fine-tuning, measures
@@ -31,7 +31,7 @@ LIBRISPEECH = Source(
     attribution="V. Panayotov, G. Chen, D. Povey, S. Khudanpur. LibriSpeech. ICASSP 2015",
     include=("*.flac", "*.trans.txt"),
 )
-# Replay speech for training (M5 run 2+): different speakers and sentences from test-clean,
+# Replay speech for fine-tuning (run 2 on): different speakers and sentences from test-clean,
 # which stays the forgetting check.
 LIBRISPEECH_DEV = Source(
     name="librispeech-dev-clean",

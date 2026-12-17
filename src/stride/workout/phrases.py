@@ -64,9 +64,6 @@ def cue(mark: int) -> Phrase:
     return (str(mark),)
 
 
-# --- M2: workouts ---------------------------------------------------------------------------
-
-
 def time(seconds: float) -> Phrase:
     """A split, to the tenth: 48.2 -> ("48", "point 2"); 65.3 -> ("1", "oh 5", "point 3")."""
     tenths = int(seconds * 10 + 0.5)

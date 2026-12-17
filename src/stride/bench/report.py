@@ -137,8 +137,6 @@ def paired_vs(base: Sequence[Scored], other: Sequence[Scored], reps: int = 2000)
     )
 
 
-# --- markdown ---------------------------------------------------------------------------------
-
 SNR_ORDER: tuple[float | None, ...] = (None, 20.0, 10.0, 5.0, 0.0, -5.0)
 
 
@@ -233,9 +231,6 @@ def report(
                 rows.append([name, pct(accuracy(sel, reps)), str(len({s.clip_id for s in sel}))])
         out.append(table(["subset", "command acc.", "clips"], rows))
     return "\n".join(out) + "\n"
-
-
-# --- noise only: false triggers ---------------------------------------------------------------
 
 
 @dataclass(frozen=True)
