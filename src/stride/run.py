@@ -50,7 +50,7 @@ def run(cfg: Config, env: str | None, guided: bool = False) -> int:
 
     # Imported here so `stride config` etc. work without the [audio] extra.
     from stride.audio.mic import Mic
-    from stride.stt.whisper import WhisperTranscriber
+    from stride.stt.whisper import WhisperTranscriber, resolve_model
     from stride.tts.player import AudioPlayer, SilentPlayer
 
     session: Session | None = None
@@ -73,7 +73,10 @@ def run(cfg: Config, env: str | None, guided: bool = False) -> int:
         player = SilentPlayer(on_spoken=on_spoken)
 
     t0 = time.perf_counter()
-    stt = WhisperTranscriber(cfg.stt.model, cfg.stt.compute_type, cfg.stt.vocab_prompt)
+    model, blank, note = resolve_model(cfg.stt.model, cfg.stt.allow_blank, cfg.stt.fallback_model)
+    if note:
+        print(f"  {note}")
+    stt = WhisperTranscriber(model, cfg.stt.compute_type, cfg.stt.vocab_prompt, allow_blank=blank)
     print(f"  {stt.name} ready in {time.perf_counter() - t0:.1f}s")
     if cfg.audio.endpointer == "silero":
         from stride.audio.silero import SileroStream
