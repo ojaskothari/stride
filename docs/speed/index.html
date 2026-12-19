@@ -57,6 +57,7 @@
   </select>
   <button id="load" class="primary">load model + turn on mic</button>
   <p id="status" role="status"></p>
+  <button id="copy2" class="hidden">copy crash details</button>
 
   <section id="test" class="hidden">
     <button id="talk" class="primary">tap, then speak</button>
@@ -96,11 +97,25 @@ const isolated = (async () => {
   } catch (e) { info.sw = String(e); }
 })();
 
+// A tab that runs out of memory dies without an error, so note each step and read it back next time.
+const CRASH = "stride-speed-step";
+const store = { get: () => { try { return localStorage.getItem(CRASH); } catch { return null; } },
+  set: (v) => { try { v ? localStorage.setItem(CRASH, v) : localStorage.removeItem(CRASH); } catch {} } };
+let threads = 0;  // 0 lets the runtime choose
+const crashed = store.get();
+if (crashed) {
+  info.crashed = crashed; threads = 1; store.set(null);
+  say(`last time the page closed during: ${crashed}. this time it will use one core, which needs less memory.`);
+  $("copy2").classList.remove("hidden");
+}
+const step = (name) => store.set(`${setup}, ${name}, ${threads || "auto"} threads`);
+
 function startWorker() {
   worker?.terminate();
   worker = new Worker("worker.js", { type: "module" });
   worker.onmessage = ({ data }) => {
-    if (data.type === "progress") say(`downloading: ${Math.round(data.loaded / 1e6)} of ${Math.round(data.total / 1e6)} mb`);
+    if (data.type === "stage") { step(data.stage); say("starting the model…"); }
+    else if (data.type === "progress") say(`downloading: ${Math.round(data.loaded / 1e6)} of ${Math.round(data.total / 1e6)} mb`);
     else if (data.type === "ready") onReady(data);
     else if (data.type === "result") { pending.get(data.id).resolve(data); pending.delete(data.id); }
     else fail(new Error(data.message));
@@ -187,15 +202,16 @@ $("load").onclick = async () => {
     if (device === "webgpu" && !navigator.gpu) throw new Error("this browser can't use the graphics chip. pick a processor model.");
     say("loading…");
     startWorker();
-    const ready = await new Promise((res, rej) => { onReady = res; onFail = rej; worker.postMessage({ type: "load", model, device }); });
+    step("download or start-up");
+    const ready = await new Promise((res, rej) => { onReady = res; onFail = rej; worker.postMessage({ type: "load", model, device, threads }); });
     await keepAwake();
-    (info.loads ??= []).push({ setup, loadMs: Math.round(ready.loadMs), firstRunMs: Math.round(ready.warmMs), threads: ready.threads });
+    (info.loads ??= []).push({ setup, loadMs: Math.round(ready.loadMs), firstRunMs: Math.round(ready.warmMs), threads: ready.threads, runtime: ready.runtime });
     say(`ready. loaded in ${secs(ready.loadMs)}. try: “start my rest”, “how much time left”, “add 30 seconds”.`);
     $("test").classList.remove("hidden");
     $("talk").disabled = false;
     $("repeat").disabled = !last;
   } catch (e) { info.error = e.message; say(`problem: ${e.message}`); }
-  finally { onFail = null; $("load").disabled = $("setup").disabled = false; $("load").textContent = "load this model"; }
+  finally { store.set(null); onFail = null; $("load").disabled = $("setup").disabled = false; $("load").textContent = "load this model"; }
 };
 
 $("talk").onclick = () => (recording ? finish() : begin());
@@ -245,7 +261,7 @@ $("repeat").onclick = async () => {
   buttons.forEach((b) => { $(b).disabled = false; });
 };
 
-$("copy").onclick = async () => {
+$("copy").onclick = $("copy2").onclick = async () => {
   const text = JSON.stringify({ ...info, isolated: window.crossOriginIsolated, cores: navigator.hardwareConcurrency,
     webgpu: !!navigator.gpu, installed: matchMedia("(display-mode: standalone)").matches || !!navigator.standalone,
     browser: navigator.userAgent,
