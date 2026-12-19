@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>stride speed test</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="stride test">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="robots" content="noindex">
+<style>
+  :root { --bg: #000; --ink: #fff; --muted: #8e8e93; --dim: #5a5a5e; --line: #2c2c2e; }
+  * { box-sizing: border-box; border-radius: 0; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; text-transform: lowercase; }
+  main { max-width: 480px; margin: 0 auto; padding: env(safe-area-inset-top) 20px 72px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px;
+    padding: 22px 0 14px; border-bottom: 1px solid var(--line); margin-bottom: 32px; }
+  header b { font-weight: 600; }
+  header span, label, .note, th { color: var(--muted); font-size: 13px; }
+  p { margin: 0 0 20px; }
+  label { display: block; margin-bottom: 8px; }
+  select, button { width: 100%; font: inherit; color: var(--ink); background: var(--bg); text-transform: lowercase; }
+  select { height: 48px; padding: 0 14px; border: 1px solid var(--line); appearance: none; -webkit-appearance: none; }
+  button { height: 52px; border: 1px solid var(--ink); cursor: pointer; margin-top: 12px; touch-action: manipulation; }
+  button.primary { background: var(--ink); color: var(--bg); font-weight: 500; }
+  button:disabled { background: var(--bg); color: var(--dim); border-color: var(--line); cursor: default; }
+  #talk { height: 180px; font-size: 26px; font-weight: 600; margin-top: 28px; }
+  #talk.on { background: var(--bg); color: var(--ink); }
+  #status { min-height: 1.5em; margin: 14px 0 0; font-size: 14px; color: var(--muted); }
+  #big { font-size: 64px; line-height: 1; font-weight: 600; letter-spacing: -.03em; margin: 36px 0 6px;
+    font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; margin-top: 28px; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; font-weight: 400; padding: 10px 8px 10px 0; border-top: 1px solid var(--line); vertical-align: top; }
+  th:last-child, td:last-child { text-align: right; padding-right: 0; white-space: nowrap; }
+  .row { display: flex; gap: 10px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header><b>stride</b><span>speed test</span></header>
+
+  <p>how fast can this phone understand a command? audio stays on the phone.</p>
+  <label for="setup">speech model</label>
+  <select id="setup">
+    <option value="base/wasm">base, processor (77 mb)</option>
+    <option value="base/webgpu">base, graphics chip (165 mb)</option>
+    <option value="tiny/wasm">tiny, processor (41 mb)</option>
+    <option value="tiny/webgpu">tiny, graphics chip (103 mb)</option>
+  </select>
+  <button id="load" class="primary">load model + turn on mic</button>
+  <p id="status" role="status"></p>
+
+  <section id="test" class="hidden">
+    <button id="talk" class="primary">tap, then speak</button>
+    <div id="big">–</div>
+    <p class="note" id="bignote">time from your second tap to the text. goal: under 1 second.</p>
+    <div class="row">
+      <button id="repeat" disabled>repeat last 5×</button>
+      <button id="copy" disabled>copy results</button>
+    </div>
+  </section>
+
+  <table id="table" class="hidden">
+    <thead><tr><th>heard</th><th>model</th><th>time</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const MAX_SECONDS = 10;
+const results = [], info = {}, pending = new Map();
+let worker, ctx, stream, node, chunks = [], recording = false, stopTimer, last = null, setup = "", nextId = 0;
+let onReady, onFail;
+
+const say = (t) => { $("status").textContent = t; };
+const secs = (ms) => (ms / 1000).toFixed(2) + " s";
+const median = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+// Several CPU cores need the headers sw.js adds, which apply from the second load: reload once.
+const isolated = (async () => {
+  if (window.crossOriginIsolated || !navigator.serviceWorker) return;
+  try {
+    await navigator.serviceWorker.register("sw.js");
+    await navigator.serviceWorker.ready;
+    if (!sessionStorage.getItem("reloaded")) { sessionStorage.setItem("reloaded", "1"); location.reload(); }
+  } catch (e) { info.sw = String(e); }
+})();
+
+function startWorker() {
+  worker?.terminate();
+  worker = new Worker("worker.js", { type: "module" });
+  worker.onmessage = ({ data }) => {
+    if (data.type === "progress") say(`downloading: ${Math.round(data.loaded / 1e6)} of ${Math.round(data.total / 1e6)} mb`);
+    else if (data.type === "ready") onReady(data);
+    else if (data.type === "result") { pending.get(data.id).resolve(data); pending.delete(data.id); }
+    else fail(new Error(data.message));
+  };
+  worker.onerror = (e) => fail(new Error(e.message || "the speech worker failed to start"));
+}
+function fail(err) {
+  onFail?.(err);
+  for (const p of pending.values()) p.reject(err);
+  pending.clear();
+}
+const run = (audio) => new Promise((resolve, reject) => {
+  const id = nextId++; pending.set(id, { resolve, reject });
+  worker.postMessage({ type: "run", id, audio });
+});
+
+async function openMic() {
+  if (stream?.active) return;
+  ctx ??= new AudioContext();
+  await ctx.resume();
+  stream = await navigator.mediaDevices.getUserMedia({ audio: {
+    channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  if (!node) {
+    const code = `registerProcessor("tap", class extends AudioWorkletProcessor {
+      process(i) { if (i[0][0]) this.port.postMessage(i[0][0].slice()); return true; } });`;
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
+    node = new AudioWorkletNode(ctx, "tap");
+    node.port.onmessage = (e) => { if (recording) chunks.push(e.data); };
+    const mute = ctx.createGain(); mute.gain.value = 0;
+    node.connect(mute).connect(ctx.destination);
+  }
+  ctx.createMediaStreamSource(stream).connect(node);
+  info.mic = stream.getAudioTracks()[0].label;
+}
+
+async function to16k(parts, rate) {
+  const n = parts.reduce((s, p) => s + p.length, 0);
+  if (!n) return new Float32Array(0);
+  const off = new OfflineAudioContext(1, Math.ceil(n * 16000 / rate), 16000);
+  const buf = off.createBuffer(1, n, rate), x = buf.getChannelData(0);
+  let at = 0; for (const p of parts) { x.set(p, at); at += p.length; }
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+  return (await off.startRendering()).getChannelData(0).slice();
+}
+
+async function keepAwake() {
+  try { await navigator.wakeLock.request("screen"); info.wakeLock = "on"; }
+  catch (e) { info.wakeLock = "unavailable"; }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && worker) keepAwake();
+});
+
+function speak(text) {
+  if (!window.speechSynthesis) { info.cue = "no speech output"; return; }
+  const u = new SpeechSynthesisUtterance(text), t0 = performance.now();
+  u.lang = "en-US";
+  u.onstart = () => { if (text.trim()) info.cueStartMs = Math.round(performance.now() - t0); };
+  u.onerror = (e) => { info.cue = e.error; };
+  speechSynthesis.speak(u);
+}
+
+function add(text, audioS, ms, kind) {
+  results.push({ setup, text, audioS, ms, kind });
+  const tr = document.createElement("tr");
+  for (const v of [text || "(nothing)", setup.replace("wasm", "processor").replace("webgpu", "graphics"), secs(ms)]) {
+    const td = document.createElement("td"); td.textContent = v; tr.append(td);
+  }
+  $("rows").prepend(tr);
+  $("table").classList.remove("hidden");
+  $("copy").disabled = false;
+}
+
+$("load").onclick = async () => {
+  const buttons = ["load", "setup", "talk", "repeat"];
+  buttons.forEach((b) => { $(b).disabled = true; });
+  setup = $("setup").value;
+  const [model, device] = setup.split("/");
+  speak(" ");  // iOS only allows speech later if it first happens inside a tap
+  try {
+    say("turning on the mic…");
+    await openMic();
+    await isolated;
+    if (device === "webgpu" && !navigator.gpu) throw new Error("this browser can't use the graphics chip. pick a processor model.");
+    say("loading…");
+    startWorker();
+    const ready = await new Promise((res, rej) => { onReady = res; onFail = rej; worker.postMessage({ type: "load", model, device }); });
+    await keepAwake();
+    (info.loads ??= []).push({ setup, loadMs: Math.round(ready.loadMs), firstRunMs: Math.round(ready.warmMs), threads: ready.threads });
+    say(`ready. loaded in ${secs(ready.loadMs)}. try: “start my rest”, “how much time left”, “add 30 seconds”.`);
+    $("test").classList.remove("hidden");
+    $("talk").disabled = false;
+    $("repeat").disabled = !last;
+  } catch (e) { info.error = e.message; say(`problem: ${e.message}`); }
+  finally { onFail = null; $("load").disabled = $("setup").disabled = false; $("load").textContent = "load this model"; }
+};
+
+$("talk").onclick = () => (recording ? finish() : begin());
+async function begin() {
+  if (ctx.state !== "running") await ctx.resume();
+  speechSynthesis?.cancel();
+  chunks = []; recording = true;
+  $("talk").textContent = "listening. tap to stop"; $("talk").classList.add("on");
+  $("load").disabled = $("repeat").disabled = true;
+  stopTimer = setTimeout(finish, MAX_SECONDS * 1000);
+}
+async function finish() {
+  const t0 = performance.now();
+  clearTimeout(stopTimer); recording = false;
+  $("talk").disabled = true; $("talk").textContent = "thinking…"; $("talk").classList.remove("on");
+  try {
+    const audio = await to16k(chunks, ctx.sampleRate);
+    if (audio.length < 1600) throw new Error("no sound came from the mic. tap load again.");
+    const peak = audio.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    if (peak < 1e-4) throw new Error("the mic is sending silence. check the airpods, then tap load again.");
+    const r = await run(audio);
+    const ms = performance.now() - t0;
+    last = audio;
+    $("big").textContent = secs(ms);
+    $("bignote").textContent = "time from your second tap to the text. goal: under 1 second.";
+    add(r.text, audio.length / 16000, ms, "live");
+    say("");
+    speak(r.text ? `heard: ${r.text}` : "didn't catch that");
+  } catch (e) { info.error = e.message; say(`problem: ${e.message}`); }
+  $("talk").disabled = $("load").disabled = false; $("talk").textContent = "tap, then speak";
+  $("repeat").disabled = !last;
+}
+
+$("repeat").onclick = async () => {
+  const buttons = ["talk", "repeat", "load"], times = [];
+  buttons.forEach((b) => { $(b).disabled = true; });
+  try {
+    for (let i = 0; i < 5; i++) {
+      say(`run ${i + 1} of 5`);
+      const t0 = performance.now(), r = await run(last), ms = performance.now() - t0;
+      times.push(ms); add(r.text, last.length / 16000, ms, "repeat");
+    }
+    $("big").textContent = secs(median(times));
+    $("bignote").textContent = "median of 5 runs on the same recording. goal: under 1 second.";
+    say("");
+  } catch (e) { info.error = e.message; say(`problem: ${e.message}`); }
+  buttons.forEach((b) => { $(b).disabled = false; });
+};
+
+$("copy").onclick = async () => {
+  const text = JSON.stringify({ ...info, isolated: window.crossOriginIsolated, cores: navigator.hardwareConcurrency,
+    webgpu: !!navigator.gpu, installed: matchMedia("(display-mode: standalone)").matches || !!navigator.standalone,
+    browser: navigator.userAgent,
+    results: results.map((r) => ({ ...r, audioS: +r.audioS.toFixed(2), ms: Math.round(r.ms) })) }, null, 1);
+  try { await navigator.clipboard.writeText(text); say("copied."); }
+  catch { say("couldn't copy. take a screenshot instead."); }
+};
+</script>
+</body>
+</html>
