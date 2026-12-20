@@ -4,10 +4,10 @@
 
 **A voice-controlled workout manager made for noisy conditions.**
 
-I'm a track and field athlete, and I struggle to manage my rests during workouts. When I'm out of
-breath, getting out my phone and trying to hit a button is almost impossible. By the time I start my
-rest, 30 seconds have gone by. I've tried speech-to-text tools, but they mishear my words. So I built
-stride.
+Hi! Welcome to stride! My name is Ojas Kothari, and I'm a track and field athlete. I struggle to manage
+my rests during workouts. When I'm out of breath, getting out my phone and trying to hit a button is
+almost impossible. By the time I start my rest, 30 seconds have gone by. I've tried speech-to-text tools,
+but they mishear my words. So I built stride.
 
 ## How it works
 
