@@ -225,7 +225,7 @@ src/stride/
   enhance/    noise suppression, for the benchmark
   bench/      benchmark: data import, noise, mixing, splits, scoring, reports, figures
   train/      fine-tuning: training data and LoRA training
-  cli.py      the `stride` command
+  cli/        the `stride` command, one module per group of subcommands
 tests/        unit and integration tests
 bench/        phrase set, noise sources, frozen splits, test plan, reports
 docs/         decision log, hardware measurements, the recording page
@@ -237,7 +237,7 @@ The [decision log](decisions.md) records each design decision with the measureme
 
 ## Acknowledgments
 
-Noise: [DEMAND](https://zenodo.org/records/1227121) (Thiemann, Ito and Vincent, 2013) and
+Noise ([full credits and licenses](../bench/data/NOISE_SOURCES.md)): [DEMAND](https://zenodo.org/records/1227121) (Thiemann, Ito and Vincent, 2013) and
 [ESC-50](https://github.com/karolpiczak/ESC-50) (Piczak, 2015). General speech:
 [LibriSpeech](https://www.openslr.org/12) (Panayotov et al., 2015). Models and libraries:
 [Whisper](https://github.com/openai/whisper) (Radford et al., 2022),
