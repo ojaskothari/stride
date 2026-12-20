@@ -94,7 +94,7 @@ Built with [Whisper](https://github.com/openai/whisper),
 [faster-whisper](https://github.com/SYSTRAN/faster-whisper),
 [Silero VAD](https://github.com/snakers4/silero-vad) and
 [PEFT](https://github.com/huggingface/peft). Noise from
-[DEMAND](https://zenodo.org/records/1227121) and [ESC-50](https://github.com/karolpiczak/ESC-50), and
+[DEMAND](https://zenodo.org/records/1227121) and [ESC-50](https://github.com/karolpiczak/ESC-50) ([credits](bench/data/NOISE_SOURCES.md)), and
 general speech from [LibriSpeech](https://www.openslr.org/12). Thanks to everyone who recorded commands.
 
 MIT license.
