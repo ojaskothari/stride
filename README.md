@@ -1,3 +1,5 @@
+[![Watch the stride video (2 minutes)](docs/video/poster.jpg)](https://ojaskothari.github.io/stride/video/stride.mp4)
+
 # stride
 
 [![CI](https://github.com/ojaskothari/stride/actions/workflows/ci.yml/badge.svg)](https://github.com/ojaskothari/stride/actions/workflows/ci.yml)
