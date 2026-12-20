@@ -42,6 +42,15 @@ def _progress(done: int, total: int) -> None:
     print(f"\r  rendering voice cues {done}/{total} (first run only)", end="", flush=True)
 
 
+def _download_progress(done: int, total: int) -> None:
+    mb = 1_000_000
+    print(
+        f"\r  downloading the speech model {done / mb:.0f}/{total / mb:.0f} MB (first run only)",
+        end="\n" if done >= total else "",
+        flush=True,
+    )
+
+
 def run(cfg: Config, env: str | None, guided: bool = False) -> int:
     if cfg.enhance.backend != "none":
         print(
@@ -77,7 +86,9 @@ def run(cfg: Config, env: str | None, guided: bool = False) -> int:
         player = SilentPlayer(on_spoken=on_spoken)
 
     t0 = time.perf_counter()
-    model, blank, note = resolve_model(cfg.stt.model, cfg.stt.allow_blank, cfg.stt.fallback_model)
+    model, blank, note = resolve_model(
+        cfg.stt.model, cfg.stt.allow_blank, cfg.stt.fallback_model, progress=_download_progress
+    )
     if note:
         print(f"  {note}")
     stt = WhisperTranscriber(model, cfg.stt.compute_type, cfg.stt.vocab_prompt, allow_blank=blank)

@@ -42,7 +42,7 @@ class SttConfig:
     vocab_prompt: bool = True
     # Let Whisper write nothing. Needed by models fine-tuned on noise-only clips.
     allow_blank: bool = True
-    # Used when `model` is a fine-tuned model that isn't on this machine (models/ isn't in git).
+    # Used when `model` is a fine-tuned model that isn't on this machine and can't be downloaded.
     fallback_model: str = "base.en"
 
 

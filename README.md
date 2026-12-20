@@ -81,9 +81,8 @@ python3.11 -m venv .venv
 .venv/bin/stride run
 ```
 
-Tap any key, then speak. Press `q` to quit. The first run takes about a minute to set up the voice. The
-fine-tuned model isn't in this repo (66 MB), so stride uses the standard Whisper model unless you
-[train it yourself](docs/results.md#reproducing-the-results).
+Tap any key, then speak. Press `q` to quit. The first run downloads the fine-tuned model (58 MB) and takes
+about a minute to set up the voice. After that, stride works offline.
 
 ## More
 
