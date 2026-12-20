@@ -74,8 +74,9 @@ strict = true
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-# No type stubs. (sounddevice and faster_whisper are also not installed in CI.)
+# No type stubs, or not installed in CI (sounddevice, faster_whisper, certifi).
 module = [
+  "certifi",
   "sounddevice",
   "faster_whisper",
   "faster_whisper.*",
