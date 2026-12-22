@@ -26,8 +26,8 @@ from stride.audio.vad import (
     frame_db,
 )
 from stride.config import Config
-from stride.intent import Intent, IntentKind, parse
-from stride.intent.fuzzy import FuzzyParser
+from stride.intent import Intent, IntentKind
+from stride.intent.fuzzy import FuzzyParser, understand
 from stride.intent.known import KNOWN_PHRASES
 from stride.log import SessionLog
 from stride.stt import Transcript
@@ -208,12 +208,7 @@ class Session:
         return Heard(text, intent, reply)
 
     def _understand(self, text: str) -> tuple[Intent, float | None]:
-        """The rule parser; when it finds nothing, the nearest known phrase (and its score)."""
-        intent = parse(text)
-        if intent.kind is not IntentKind.UNKNOWN or self._fuzzy is None:
-            return intent, None
-        m = self._fuzzy.match(text)
-        return m if m is not None else (intent, None)
+        return understand(text, self._fuzzy)
 
     def tick(self, now: float) -> list[Speech]:
         cues = self.coach.tick(now)

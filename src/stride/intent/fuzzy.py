@@ -98,3 +98,12 @@ class FuzzyParser:
             return intent
         m = self.match(text)
         return m[0] if m else intent
+
+
+def understand(text: str, fuzzy: FuzzyParser | None) -> tuple[Intent, float | None]:
+    """The rule parser; when it finds nothing, the nearest known phrase (and its score)."""
+    intent = parse(text)
+    if intent.kind is not IntentKind.UNKNOWN or fuzzy is None:
+        return intent, None
+    m = fuzzy.match(text)
+    return m if m is not None else (intent, None)
