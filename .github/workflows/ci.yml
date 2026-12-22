@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           cache: pip
-      - run: pip install -e '.[dev]'
+      - run: pip install -e '.[dev,server]'
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
